@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#F2F4F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101625" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Vokabeln">
+<!-- Der Token liegt im localStorage. 'unsafe-inline' muss bleiben (Inline-Styles + onclick-Handler),
+     der Schutz steckt in connect-src: eingeschleustes Script kommt an keine fremde Gegenstelle.
+     'file:' ist nötig, damit die App auch per Doppelklick (file://) noch lädt. -->
+<meta http-equiv="Content-Security-Policy" content="
+  default-src 'self' file:;
+  script-src 'self' 'unsafe-inline' file:;
+  style-src 'self' 'unsafe-inline' file:;
+  img-src 'self' data: file:;
+  connect-src 'self' file: https://api.github.com https://purge.jsdelivr.net;
+  base-uri 'none';
+  form-action 'none';
+  object-src 'none'">
+<title>Vokabel-Quiz</title>
+<link rel="stylesheet" href="css/app.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+</head>
+<body data-view="home">
+
+<!-- Icons: Lucide (https://lucide.dev), ISC-Lizenz in icons/LUCIDE.txt.
+     Eingebettet, damit sie auch per Doppelklick und offline da sind. -->
+<svg style="display:none" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></symbol>
+  <symbol id="i-cloud-off" viewBox="0 0 24 24"><path d="m2 2 20 20"/><path d="M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193"/><path d="M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07"/></symbol>
+  <symbol id="i-refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></symbol>
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></symbol>
+  <symbol id="i-rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></symbol>
+  <symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+  <symbol id="i-list-checks" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></symbol>
+  <symbol id="i-text-search" viewBox="0 0 24 24"><path d="M21 6H3"/><path d="M10 12H3"/><path d="M10 18H3"/><circle cx="17" cy="15" r="3"/><path d="m21 19-1.9-1.9"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+</svg>
+
+<!-- Hidden file inputs -->
+<input type="file" id="profileLoadInput" accept=".json" style="display:none" onchange="handleProfileLoad(this)">
+
+<!-- Streak milestone overlay -->
+<canvas id="confettiCanvas" aria-hidden="true"></canvas>
+<div id="milestoneBanner">
+  <div class="ms-inner">
+    <span class="ms-fire" id="msFire">🔥</span>
+    <div class="ms-num" id="msNum">10</div>
+    <div class="ms-label" id="msLabel">Streak!</div>
+    <div class="ms-sub" id="msSub">Weiter so!</div>
+  </div>
+</div>
+
+<!-- Kopfleiste der Startseite -->
+<header class="p-bar" id="pBar">
+  <div class="menu-wrap">
+    <button type="button" class="profile-btn" id="profileBtn" aria-expanded="false" aria-controls="profileMenu" onclick="toggleProfileMenu()"><strong id="pbName">Profil</strong><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"></use></svg></button>
+    <div class="menu" id="profileMenu" style="display:none"></div>
+  </div>
+  <span class="today-chip" id="todayChip" style="display:none"></span>
+  <button type="button" class="icon-btn sync-status s-none" id="syncStatus" onclick="showSyncSettings()" aria-label="GitHub-Sync"></button>
+  <button type="button" class="icon-btn" onclick="showSettings()" aria-label="Einstellungen"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg></button>
+</header>
+
+<div class="app" id="app">
+
+<main class="home" id="home">
+  <section class="today" id="todayCard" aria-label="Heute"></section>
+
+  <section>
+    <h2>Vokabeln und Lernmodule</h2>
+    <ul class="tiles" id="tiles"></ul>
+  </section>
+
+  <section>
+    <div class="head-row"><h2>Streak-Verlauf</h2><span class="muted" id="historyBest"></span></div>
+    <ul class="streak-list" id="historyList"></ul>
+  </section>
+
+  <section>
+    <h2><button type="button" class="fold" id="overviewBtn" aria-expanded="false" aria-controls="overviewPanel" onclick="toggleOverview()"><span>Übersicht aller Profile</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-down"></use></svg></button></h2>
+    <div id="overviewPanel" style="display:none"></div>
+  </section>
+</main>
+
+<!-- Eine Runde: nur Fortschritt, Wort und Antwort -->
+<main class="quiz" id="quiz">
+  <div class="quiz-top">
+    <button type="button" class="icon-btn" onclick="quitQuiz()" aria-label="Runde beenden"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    <div class="prog-bg" id="qBar" role="progressbar" aria-label="Fortschritt der Runde" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="prog-fill" id="qFill" style="width:0%"></div></div>
+    <span class="q-streak" title="Richtige Antworten hintereinander"><svg class="icon" aria-hidden="true"><use href="#i-flame"></use></svg><span class="sr-only">Streak</span> <span id="qStreak">0</span></span>
+  </div>
+  <div class="quiz-card" id="quizCard" tabindex="-1"></div>
+</main>
+
+<!-- Aktionsleiste: alles, was waehrend des Quiz angefasst wird, liegt hier
+     unten in der Daumenzone. Inhalt kommt aus render() in js/ui.js. -->
+<div class="action-bar" id="actionBar" role="region" aria-label="Eingabe"></div>
+
+</div>
+
+<!-- Profile selection/creation (content rendered by showProfileOverlay()) -->
+<div class="overlay" id="profileOverlay" style="display:none">
+  <div class="overlay-inner" id="profileOverlayInner" role="dialog" aria-modal="true" aria-labelledby="profileTitle" tabindex="-1"></div>
+</div>
+
+<!-- Settings (rows rendered by renderSettings()) -->
+<div class="overlay" id="settingsOverlay" style="display:none">
+  <div class="overlay-inner" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" tabindex="-1">
+    <div class="sheet-head">
+      <h2 id="settingsTitle">Einstellungen</h2>
+      <button type="button" class="icon-btn" onclick="hideSettings()" aria-label="Schließen"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </div>
+    <div id="settingsList"></div>
+  </div>
+</div>
+
+<!-- CSV import -->
+<div class="overlay" id="importOverlay" style="display:none">
+  <div class="overlay-inner" role="dialog" aria-modal="true" aria-labelledby="importTitle" tabindex="-1">
+    <div class="sheet-head">
+      <h2 id="importTitle">Eigene Vokabeln laden</h2>
+      <button type="button" class="icon-btn" onclick="closeImport()" aria-label="Schließen"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </div>
+    <p>CSV-Datei mit den Spalten <code>Sprache A, Sprache B, Einheit</code>. In der ersten Zeile stehen die Namen der Spalten.</p>
+    <label class="field-label" for="csvFileInput">Datei</label>
+    <input type="file" class="file" accept=".csv,.txt" id="csvFileInput" onchange="previewCSV(this)">
+    <div id="importPreview" style="display:none">
+      <p class="info-box" id="importStats"></p>
+      <label class="check"><input type="checkbox" id="importMergeCheck" onchange="toggleMergeTarget()">Zu einem vorhandenen Set hinzufügen</label>
+      <div id="importMergeTarget" style="display:none">
+        <label class="field-label" for="importMergeSet">Set</label>
+        <select class="field" id="importMergeSet"></select>
+      </div>
+      <div id="importNewSetFields">
+        <label class="field-label" for="importName">Name des Sets</label>
+        <input class="field" type="text" id="importName" placeholder="z.B. Latein">
+        <label class="check"><input type="checkbox" id="importStripB" checked>Artikel in Sprache B dürfen fehlen (z.B. Deutsch)</label>
+      </div>
+      <button type="button" class="btn btn-primary btn-wide" onclick="doImport()">Importieren</button>
+    </div>
+  </div>
+</div>
+
+<!-- Leaderboard -->
+<div class="overlay" id="leaderboardOverlay" style="display:none">
+  <div class="overlay-inner" role="dialog" aria-modal="true" aria-labelledby="lbTitle" tabindex="-1">
+    <div class="sheet-head">
+      <h2 id="lbTitle">Bestenliste</h2>
+      <button type="button" class="icon-btn" onclick="hideLeaderboard()" aria-label="Schließen"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </div>
+    <p>Alle Profile, alle Vokabelsets.</p>
+    <h3>Längster Streak</h3>
+    <div id="lbStreaks" class="lb-table"></div>
+    <h3>Gelernte Wörter</h3>
+    <div id="lbWords" class="lb-table"></div>
+    <h3>Lernzeit</h3>
+    <div id="lbTime" class="lb-table"></div>
+    <div id="leaderboardMessage" class="form-note" role="status"></div>
+    <button type="button" class="btn btn-outline btn-wide" onclick="refreshLeaderboard()"><svg class="icon" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>Stände von GitHub holen</button>
+  </div>
+</div>
+
+<!-- Learn module -->
+<div class="overlay" id="learnOverlay" style="display:none">
+  <div class="overlay-inner" role="dialog" aria-modal="true" aria-labelledby="learnTitle" tabindex="-1">
+    <div class="sheet-head">
+      <h2 id="learnTitle">Lernen</h2>
+      <button type="button" class="icon-btn" onclick="hideLearn()" aria-label="Schließen"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </div>
+    <div class="learn-tabs" role="group" aria-label="Übungsart">
+      <button type="button" class="learn-tab" data-tab="fc" aria-pressed="true" onclick="switchLearnTab('fc')"><svg class="icon" aria-hidden="true"><use href="#i-layers"></use></svg>Karteikarten</button>
+      <button type="button" class="learn-tab" data-tab="q" aria-pressed="false" onclick="switchLearnTab('q')"><svg class="icon" aria-hidden="true"><use href="#i-list-checks"></use></svg>Quiz</button>
+      <button type="button" class="learn-tab" id="tabT" data-tab="t" aria-pressed="false" onclick="switchLearnTab('t')"><svg class="icon" aria-hidden="true"><use href="#i-text-search"></use></svg>Texte</button>
+      <button type="button" class="learn-tab" id="tabOQ" data-tab="oq" aria-pressed="false" onclick="switchLearnTab('oq')" style="display:none"><svg class="icon" aria-hidden="true"><use href="#i-pencil"></use></svg>Offene Fragen</button>
+    </div>
+    <div id="learnContent" class="learn-content"></div>
+  </div>
+</div>
+
+<!-- GitHub sync settings -->
+<div class="overlay" id="syncSettingsOverlay" style="display:none">
+  <div class="overlay-inner" role="dialog" aria-modal="true" aria-labelledby="syncTitle" tabindex="-1">
+    <div class="sheet-head">
+      <h2 id="syncTitle">GitHub-Sync</h2>
+      <button type="button" class="icon-btn" onclick="hideSyncSettings()" aria-label="Schließen"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </div>
+    <p>Gleicht die Spielstände der ganzen Familie über GitHub ab. Der Token bleibt auf diesem Gerät.</p>
+    <label class="field-label" for="syncToken">Sync-Token</label>
+    <input class="field" id="syncToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false">
+    <label class="field-label" for="syncDevice">Gerätename (optional)</label>
+    <input class="field" id="syncDevice" type="text" placeholder="z.B. Papa-PC" maxlength="30">
+    <div class="action-row">
+      <button type="button" class="btn btn-outline" onclick="testSyncConnection()">Verbindung testen</button>
+      <button type="button" class="btn btn-primary" onclick="saveSyncSettings()">Speichern</button>
+    </div>
+    <div id="syncMessage" class="form-note" role="status"></div>
+    <button type="button" class="btn btn-outline btn-wide" onclick="manualSync()"><svg class="icon" aria-hidden="true"><use href="#i-refresh-cw"></use></svg>Jetzt abgleichen</button>
+    <p class="info-box">Letzter Abgleich: <span id="syncLast">noch keiner</span></p>
+    <button type="button" class="link-btn danger" onclick="clearSyncToken()">Token von diesem Gerät löschen</button>
+  </div>
+</div>
+
+<!-- Reine Logik ohne DOM, per node --test abgedeckt -->
+<script src="js/merge.js"></script>
+<script src="js/answer.js"></script>
+<script src="js/plan.js"></script>
+<!-- Built-in vocabulary sets — each file registers itself in window.VOCAB_REGISTRY -->
+<script src="vocab/es-de.js"></script>
+<script src="vocab/la-de.js"></script>
+<script src="vocab/la3-de.js"></script>
+<!-- Learn modules — each file registers itself in window.LEARN_REGISTRY -->
+<script src="learn/epik-de.js"></script>
+<script src="learn/bio5-de.js"></script>
+<!-- Reihenfolge zaehlt: store.js zuerst, app.js zuletzt (startet die App). -->
+<script src="js/store.js"></script>
+<script src="js/quiz.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/leaderboard.js"></script>
+<script src="js/learn.js"></script>
+<script src="js/pwa.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
