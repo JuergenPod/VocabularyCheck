@@ -24,9 +24,9 @@ const BOOK='vocab/es1-de.js',HAS_BOOK=fs.existsSync(path.join(ROOT,BOOK));
 const bookTest=(name,fn)=>test(name,{skip:!HAS_BOOK},fn);
 const FILES=[
   'js/merge.js','js/answer.js','js/plan.js',
-  ...(HAS_BOOK?[BOOK]:[]),'vocab/es-de.js','vocab/la-de.js','vocab/la3-de.js',
+  ...(HAS_BOOK?[BOOK]:[]),'vocab/es-training.js','vocab/es-de.js','vocab/la-de.js','vocab/la3-de.js',
   'learn/epik-de.js','learn/bio5-de.js',
-  'js/store.js','js/quiz.js','js/ui.js','js/sync.js',
+  'js/store.js','js/quiz.js','js/train.js','js/ui.js','js/sync.js',
   'js/leaderboard.js','js/learn.js','js/pwa.js','js/app.js'
 ];
 
@@ -731,6 +731,16 @@ test('die Startseite zeigt alle Sets und Lernmodule als Kacheln',()=>{
   assert.match(app._els.todayCard.innerHTML,/Deutsch → Spanisch/);
 });
 
+test('die alte Spanisch-Liste ist als einzige Kachel grau und so benannt, bleibt aber wählbar',()=>{
+  const app=boot();app.$(`createProfile('Testkind')`);
+  const tiles=app._els.tiles.innerHTML.split('<li>').filter(x=>/tile is-old/.test(x));
+  assert.equal(tiles.length,1);
+  assert.match(tiles[0],/Spanisch 1\. Klasse/);
+  assert.match(tiles[0],/Alte Liste, 378 Wörter/);
+  assert.match(tiles[0],/onclick="chooseSet/);
+  assert.doesNotMatch(tiles[0],/disabled/);
+});
+
 test('Einheiten: aus „Alle“ heraus wählt ein Tipp genau eine',()=>{
   const $=boot().$,on=()=>[...$('[...activeUnits]')];
   $(`createProfile('Testkind');toggleUnit('3')`);
@@ -839,4 +849,264 @@ bookTest('der Schrägstrich bleibt beim Wort davor, statt in die nächste Zeile 
   answer(app,'völliger unsinn');
   app.$('pickProposal(proposals.indexOf(getCorrect(cur)))');
   assert.ok(card().includes(v.b.replace(' / ','\u00a0/ ')),'Lösung');
+});
+
+// ── Private Sets aus dem Saves-Repo ───────────────────────
+// Das Schulbuch-Set darf nicht öffentlich sein. Es liegt im privaten Repo
+// und kommt mit dem Abgleich aufs Gerät.
+const PRIV={id:'privat-x',name:'Privates Set',langA:'Spanisch',langB:'Deutsch',unitName:'Unidad',stripArticlesOnB:true,
+  vocab:[{id:1,a:'el gato',b:'die Katze',u:'1'},{id:2,a:'la mesa',b:'der Tisch',u:'2'}]};
+function serve(app,sets,sha='s1'){
+  const hits=[];
+  const ok=body=>Promise.resolve({ok:true,status:200,json:()=>Promise.resolve(body)});
+  app.fetch=(u,o)=>{
+    u=String(u);hits.push(u);
+    if(/contents\/sets$/.test(u))return sets===null?Promise.resolve({ok:false,status:404})
+      :ok(Object.keys(sets).map(n=>({type:'file',name:n,sha})));
+    const f=/contents\/sets\/(.+)$/.exec(u);
+    if(f)return ok(sets[f[1]]);
+    return Promise.resolve({ok:false,status:404});     // noch keine Spielstände
+  };
+  return hits;
+}
+const dump=app=>{const o={};for(let i=0;i<app.localStorage.length;i++){const k=app.localStorage.key(i);o[k]=app.localStorage.getItem(k);}return o;};
+const withToken=()=>boot({...saved(),sq_gh_token:'x'});
+
+test('ein privates Set kommt mit dem Abgleich und bleibt offline da',async()=>{
+  const a=withToken();
+  await new Promise(r=>setImmediate(r));
+  let hits=serve(a,{'privat-x.json':PRIV});
+  await a.$('pullFromGitHub()');
+  a.$('afterPull()');
+  assert.match(a._els.tiles.innerHTML,/Privates Set/);
+  a.$(`switchSet('privat-x');cur=getActiveSet().vocab[0];phase='question';markCorrect();markCorrect()`);
+  assert.deepEqual(stored(a,'T:privat-x:a-b:d'),[1]);
+  // Unverändert heißt: nicht noch einmal laden.
+  hits=serve(a,{'privat-x.json':PRIV});
+  await a.$('pullFromGitHub()');
+  assert.equal(hits.filter(u=>u.includes('privat-x')).length,0);
+  // Neustart ohne Netz
+  const b=boot(dump(a));
+  assert.equal(b.$('getActiveSet().name'),'Privates Set');
+  assert.deepEqual([...b.$('[...doneSet]')],[1]);
+});
+
+test('eine neue Fassung des privaten Sets ersetzt die alte',async()=>{
+  const a=withToken();
+  await new Promise(r=>setImmediate(r));
+  serve(a,{'privat-x.json':PRIV});await a.$('pullFromGitHub()');
+  serve(a,{'privat-x.json':{...PRIV,vocab:[...PRIV.vocab,{id:3,a:'el sol',b:'die Sonne',u:'2'}]}},'s2');
+  await a.$('pullFromGitHub()');
+  assert.equal(a.$(`getSet('privat-x').vocab.length`),3);
+  assert.equal(a.$(`getAllSets().filter(s=>s.id==='privat-x').length`),1);
+});
+
+test('kaputte oder fehlende private Sets stören den Abgleich nicht',async()=>{
+  for(const sets of [null,{'privat-x.json':{id:'privat-x',name:'x',vocab:[]}},{'privat-x.json':'Unsinn'},{'anders.json':PRIV},{'es-de.json':{...PRIV,id:'es-de'}}]){
+    const a=withToken();
+    await new Promise(r=>setImmediate(r));
+    serve(a,sets);
+    await a.$('pullFromGitHub()');
+    assert.equal(a.$('syncError'),'',JSON.stringify(sets).slice(0,40));
+    assert.ok(!a.$(`getAllSets().some(s=>s.id==='privat-x')`));
+    assert.equal(a.$(`getSet('es-de').name`),'Spanisch 1. Klasse','mitgeliefertes Set wurde ersetzt');
+  }
+});
+
+test('private Sets stehen nicht im gemeinsamen Spielstand',async()=>{
+  const a=withToken();
+  await new Promise(r=>setImmediate(r));
+  serve(a,{'privat-x.json':PRIV});await a.$('pullFromGitHub()');
+  assert.doesNotMatch(JSON.stringify(a.$('buildLocalSnapshot()')),/Privates Set|sq_set/);
+});
+
+test('ein Gerät ohne das Set schreibt keinen Fortschritt unter dessen Namen',async()=>{
+  const a=withToken();
+  await new Promise(r=>setImmediate(r));
+  serve(a,{'privat-x.json':PRIV});await a.$('pullFromGitHub()');
+  a.$(`switchSet('la-de');switchSet('privat-x');save()`);
+  // Ältere Fassungen lesen nur „lang“ und kennen das Set nicht.
+  assert.equal(a.localStorage.getItem('T:lang'),'la-de');
+  // Neue Fassung ohne Token: Spielstand ja, Set nein.
+  const o=dump(a);delete o['sq_set:privat-x'];
+  const b=boot(o);
+  assert.equal(b.$('activeSetId'),'la-de');
+  b.$('save()');
+  assert.equal(b.localStorage.getItem('T:privat-x:a-b:d')||'[]','[]');
+  assert.equal(b.localStorage.getItem('T:lang'),'la-de');
+});
+
+// ── Training: Lückensätze, Verben, Grammatik ──────────────
+const TR={id:'tr-x',name:'Training X',kind:'training',langA:'Spanisch',langB:'Spanisch',unitName:'Unidad',
+  verbs:{tener:{de:'haben',f:['tengo','tienes','tiene','tenemos','tenéis','tienen']}},
+  vocab:[
+    {id:1,t:'gap',u:'1',a:'Normalmente me ___ tarde.',b:'levanto',h:'levantarse',v:'levantarse',de:'Ich stehe gewöhnlich spät auf.',src:'Nr. 11 (ana), Nr. 12 (bob)'},
+    {id:2,t:'verb',u:'1',a:'tener',b:'tenemos',p:3},
+    {id:3,t:'quiz',u:'1',a:'Madrid ___ en España.',b:'está',opts:['es','hay'],de:'Madrid liegt in Spanien.',x:'Wo etwas ist: estar.'},
+    {id:4,t:'gap',u:'2',a:'Ella ___ cansada.',b:'está',h:'estar',de:'Sie ist müde.'},
+    {id:5,t:'verb',u:'2',a:'tener',b:'tiene',p:2}]};
+const training=()=>{const app=boot();app.$(`installPrivateSet(${JSON.stringify(TR)});createProfile('Testkind');switchSet('tr-x')`);return app;};
+const task=(app,id)=>app.$(`startQuiz();pool=[getActiveSet().vocab.find(v=>v.id===${id}),...pool.filter(v=>v.id!==${id})];pick();render()`);
+const card=app=>app._els.quizCard.innerHTML,bar=app=>app._els.actionBar.innerHTML;
+
+test('Lückensatz: Satz, deutsche Hilfe und Grundform, danach der ganze Satz',()=>{
+  const app=training();task(app,1);
+  assert.match(card(app),/Normalmente me <span class="gap"[^>]*>[^<]*<\/span> tarde\./);
+  assert.match(card(app),/Ich stehe gewöhnlich spät auf\./);
+  assert.match(card(app),/levantarse/);
+  assert.doesNotMatch(card(app),/levanto|___/);
+  answer(app,'levanto');
+  assert.equal(app.$('result.ok'),true);
+  assert.match(card(app),/Normalmente me <b>levanto<\/b> tarde\./);
+  assert.match(card(app),/Tatoeba Nr\. 11 \(ana\), Nr\. 12 \(bob\)/);
+});
+
+test('Lückensatz: das Wort vor der Lücke darf mitgetippt sein',()=>{
+  const app=training();task(app,1);
+  answer(app,'me levanto');
+  assert.equal(app.$('result.ok'),true);
+});
+
+test('Verben: Person und Grundform, das Pronomen darf dabeistehen',()=>{
+  const app=training();
+  for(const a of ['tenemos','nosotros tenemos','Nosotras tenemos']){
+    task(app,2);
+    assert.match(card(app),/tener/);assert.match(card(app),/nosotros/);assert.match(card(app),/haben/);
+    answer(app,a);
+    assert.equal(app.$('result.ok'),true,a);
+  }
+  assert.match(card(app),/tengo/);assert.match(card(app),/tenéis/);
+});
+
+test('Verben: die falsche Person ist ein Fehler, kein Tippfehler',()=>{
+  const app=training();
+  for(const a of ['tienes','tene','tiener']){
+    task(app,5);answer(app,a);
+    assert.equal(app.$('phase'),'ok',a);
+    assert.equal(app.$('result.ok'),false,a);
+    assert.match(card(app),/Leider falsch/);
+    assert.match(card(app),new RegExp(a));
+  }
+  assert.ok(app.$('pool.some(v=>v.id===5)'),'kommt in der Runde nicht wieder');
+});
+
+test('Training: ein fehlender Akzent gibt einen zweiten Versuch, auch wenn „esta“ ein Wort ist',()=>{
+  const app=training();task(app,4);
+  answer(app,'esta');
+  assert.equal(app.$('phase'),'question');
+  assert.match(card(app),/Akzente/);
+  answer(app,'está');
+  assert.equal(app.$('result.kind'),'second');
+});
+
+test('Grammatik-Quiz: antippen statt tippen, mit Erklärung',()=>{
+  const app=training();task(app,3);
+  assert.doesNotMatch(bar(app),/id="ai"/);
+  assert.equal((bar(app).match(/class="p-btn"/g)||[]).length,3);
+  app.$('pickOption(options.indexOf("es"))');
+  assert.equal(app.$('result.ok'),false);
+  assert.match(card(app),/Wo etwas ist: estar\./);
+  task(app,3);
+  app.$('pickOption(options.indexOf("está"));');
+  assert.equal(app.$('result.ok'),true);
+  assert.equal(app.$('counts[3]'),1);
+  assert.match(card(app),/Wo etwas ist: estar\./);
+});
+
+test('Training: Bereich wählen statt Richtung, die Wahl bleibt gespeichert',()=>{
+  const app=training(),home=()=>app._els.todayCard.innerHTML;
+  assert.doesNotMatch(home(),/→/);
+  for(const n of ['Alles','Lücken','Verben','Grammatik'])assert.match(home(),new RegExp(n));
+  assert.match(home(),/0 von 5 Aufgaben/);
+  app.$(`setArea('verb')`);
+  assert.match(home(),/0 von 2 Aufgaben/);
+  assert.match(bar(app),/2 Aufgaben/);
+  app.$('startQuiz()');
+  assert.deepEqual([...app.$('pool.map(v=>v.t)')],['verb','verb']);
+  app.$(`quitQuiz();switchSet('es-de')`);
+  assert.match(home(),/Spanisch → Deutsch/);assert.match(home(),/Wörtern gelernt/);
+  app.$(`switchSet('tr-x')`);
+  assert.equal(app.$('area'),'verb');
+});
+
+test('Training: eine ganze Runde mit Fehlern läuft durch und zählt nicht als Wörter',()=>{
+  const app=training();
+  app.$(`startQuiz();
+    markWrong('x');nextWord();
+    for(let i=0;i<99&&phase!=='complete';i++){markCorrect();nextWord();}`);
+  assert.equal(app.$('phase'),'complete');
+  assert.match(card(app),/5 neue Aufgaben gelernt/);
+  assert.equal(stored(app,'Testkind:tr-x:a-b:d').length,5);
+  assert.equal(app.$(`computeLeaderboardData().find(x=>x.name==='Testkind').doneCount`),0);
+  app.$('quitQuiz();setMode("a-b");toggleOverview()');
+  assert.doesNotMatch(app._els.overviewPanel.innerHTML,/→/);
+  assert.match(app._els.overviewPanel.innerHTML,/3 Aufgaben/);
+});
+
+test('Verben: fehlt nur me, te, se …, gibt es einen zweiten Versuch',()=>{
+  const app=training();
+  app.$(`BUILTIN_SETS.find(s=>s.id==='tr-x').vocab.push({id:6,t:'verb',u:'1',a:'levantarse',b:'me levanto',p:0})`);
+  for(const a of ['levanto','yo levanto']){
+    task(app,6);answer(app,a);
+    assert.equal(app.$('phase'),'question',a);
+    assert.match(card(app),/fehlt noch me, te, se/);
+  }
+  task(app,6);answer(app,'yo me levanto');
+  assert.equal(app.$('result.ok'),true);
+});
+
+test('Eigene Vokabeln lassen sich nicht ins Training mischen',()=>{
+  const app=training();
+  app.document.getElementById('importMergeCheck').checked=true;
+  app.$('toggleMergeTarget()');
+  assert.match(app._els.importMergeSet.innerHTML,/es-de/);
+  assert.doesNotMatch(app._els.importMergeSet.innerHTML,/tr-x/);
+});
+
+// ── Inhalt des Spanisch-Trainings ─────────────────────────
+const taskSet=app=>JSON.parse(app.$(`JSON.stringify(getBuiltinSet('es-training'))`));
+
+test('Spanisch-Training: jede Aufgabe ist vollständig, IDs sind eindeutig',()=>{
+  const s=taskSet(boot()),ids=new Set();
+  assert.ok(s.vocab.length>800);
+  for(const v of s.vocab){
+    const at=`${v.id} ${v.a}`;
+    assert.ok(!ids.has(v.id),at);ids.add(v.id);
+    assert.equal(Math.floor(v.id%10000/1000),+v.u,at+': ID passt nicht zur Unidad');
+    assert.ok(v.b&&v.b.trim()===v.b,at);
+    if(v.t==='gap'){assert.equal(v.a.split('___').length,2,at);assert.ok(v.de,at);}
+    else if(v.t==='verb')assert.equal(s.verbs[v.a].f[v.p],v.b,at);
+    else if(v.t==='quiz'){
+      assert.ok(v.x,at);assert.ok(v.de||!v.a.includes('___'),at);
+      assert.equal(new Set([v.b,...v.opts]).size,v.opts.length+1,at);
+    }else assert.fail(at);
+    if(v.v)assert.ok(s.verbs[v.v].f.some(f=>f.split(' ').pop()===v.b.toLowerCase()),at+': Form fehlt in der Tabelle');
+  }
+  for(let u=1;u<=9;u++)for(const t of ['gap','verb','quiz'])
+    assert.ok(s.vocab.filter(v=>v.u===String(u)&&v.t===t).length>=10,`Unidad ${u}: zu wenig ${t}`);
+});
+
+test('Spanisch-Training: jede richtige Antwort zählt, keine Frage verrät die Lösung',()=>{
+  const app=training();app.$(`switchSet('es-training');startQuiz()`);
+  const bad=JSON.parse(app.$(`JSON.stringify(getActiveSet().vocab.filter(v=>{
+    cur=v;options=v.t==='quiz'?[v.b,...v.opts]:[];
+    const shown=renderTask().replace(/<[^>]*>/g,' ').toLowerCase(),b=v.b.toLowerCase();
+    const leak=v.t!=='quiz'&&v.b.length>3&&!(v.h||'').toLowerCase().includes(b)&&(' '+shown.replace(/[^\\p{L}]+/gu,' ')+' ').includes(' '+b+' ');
+    return !checkTask(v.b,v)||leak||(v.t==='quiz'&&v.opts.some(o=>o===v.b));
+  }).map(v=>v.id+' '+v.a))`));
+  assert.deepEqual(bad,[]);
+});
+
+test('Spanisch-Training: jede Runde mischt alle drei Bereiche',()=>{
+  const app=training();app.$(`switchSet('es-training');startQuiz()`);
+  assert.deepEqual([...new Set(JSON.parse(app.$('JSON.stringify(pool.map(v=>v.t))')))].sort(),['gap','quiz','verb']);
+  assert.match(card(app),/./);
+});
+
+test('Lückensatz: die Formentabelle hebt die gefragte Form hervor',()=>{
+  const app=training();app.$(`switchSet('es-training')`);
+  const id=app.$(`getActiveSet().vocab.find(v=>v.t==='gap'&&v.v==='llamarse'&&v.b==='llamas').id`);
+  app.$(`startQuiz();pool=[getActiveSet().vocab.find(v=>v.id===${id})];pick();render();markWrong('llamo')`);
+  assert.match(card(app),/class="is-it"><b>te llamas<\/b>/);
+  assert.equal((card(app).match(/is-it/g)||[]).length,1);
 });

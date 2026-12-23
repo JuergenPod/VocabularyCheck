@@ -7,6 +7,7 @@
 (window.VOCAB_REGISTRY=window.VOCAB_REGISTRY||[]).push({
   id:"es-de",
   name:"Spanisch 1. Klasse",
+  old:true,
   langA:"Spanisch",
   langB:"Deutsch",
   flagA:"🇪🇸",

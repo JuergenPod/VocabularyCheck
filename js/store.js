@@ -19,6 +19,35 @@ const BUILTIN_SETS = (function buildBuiltinSets(){
   return Object.values(map);
 })();
 function getBuiltinSet(id){ return BUILTIN_SETS.find(s=>s.id===id); }
+
+// ── Private Sets ──────────────────────────────────────────
+// Manches darf nicht ins öffentliche Repo, etwa die Wortliste eines Schulbuchs.
+// Solche Sets holt js/sync.js mit dem Token aus dem privaten Repo. Hier liegen
+// sie unter sq_set:<id>, damit sie auch offline da sind.
+function validSet(s){
+  return!!s&&/^[a-z0-9-]+$/.test(s.id||'')&&typeof s.name==='string'&&Array.isArray(s.vocab)&&s.vocab.length>0
+    &&s.vocab.every(v=>v&&Number.isInteger(v.id)&&[v.a,v.b,v.u].every(x=>typeof x==='string'));
+}
+// Mitgelieferte Sets gehen vor: am Entwicklungsrechner gilt die Datei im Ordner.
+function installPrivateSet(set){
+  const i=BUILTIN_SETS.findIndex(s=>s.id===set.id),own={...set,fromPrivate:true};
+  if(i<0)BUILTIN_SETS.unshift(own);
+  else if(BUILTIN_SETS[i].fromPrivate)BUILTIN_SETS[i]=own;
+}
+function storePrivateSet(set,sha){
+  installPrivateSet(set);
+  try{
+    localStorage.setItem(`sq_set:${set.id}`,JSON.stringify(set));
+    localStorage.setItem(`sq_setsha:${set.id}`,sha);
+  }catch(e){console.warn('[sets] kein Platz zum Speichern:',set.id,e);}
+}
+(function loadPrivateSets(){
+  for(let i=0;i<localStorage.length;i++){
+    const k=localStorage.key(i);
+    if(!k||!k.startsWith('sq_set:'))continue;
+    try{const s=JSON.parse(localStorage.getItem(k));if(validSet(s))installPrivateSet(s);}catch(e){}
+  }
+})();
 if (!BUILTIN_SETS.length){
   document.body.innerHTML = '<div style="padding:40px;font:16px system-ui;color:#b00;text-align:center">Vokabeldateien konnten nicht geladen werden.<br>Bitte den vocab/-Ordner prüfen (z.B. vocab/es-de.js).</div>';
   throw new Error('No vocab sets registered');
@@ -46,12 +75,28 @@ function getSet(id){
   return ext.length?{...base,vocab:[...base.vocab,...ext]}:base;
 }
 function getActiveSet(){return getSet(activeSetId);}
+
+// Zuletzt benutztes Set. „lang“ ist der alte Schlüssel, den auch ältere
+// App-Fassungen lesen. Stünde dort ein Set, das sie nicht kennen, zeigten sie
+// Spanisch 1. Klasse und speicherten den Fortschritt unter dem fremden Namen.
+const OLD_SETS=['es-de','la-de','la3-de'];
+function savedSetId(){
+  return[localStorage.getItem(pfxP('set')),localStorage.getItem(pfxP('lang'))]
+    .find(id=>id&&getAllSets().some(s=>s.id===id))||'es-de';
+}
+function rememberSet(id){
+  localStorage.setItem(pfxP('set'),id);
+  if(OLD_SETS.includes(id)||customSets.some(s=>s.id===id))localStorage.setItem(pfxP('lang'),id);
+}
 function getAllSets(){return[...BUILTIN_SETS,...customSets];}
 function getAllUnits(){const k=u=>{const n=+u;return isNaN(n)?1e9:n;};return[...new Set(getActiveSet().vocab.map(v=>v.u))].sort((a,b)=>k(a)-k(b)||String(a).localeCompare(String(b)));}
 // Das Buch wiederholt manche Wörter in einer späteren Einheit (Feld also).
 // Sie stehen nur einmal im Set, gehören aber zu beiden.
 function unitsOf(v){return[v.u,...(v.also||[])];}
-function activeWords(){return getActiveSet().vocab.filter(v=>unitsOf(v).some(u=>activeUnits.has(u)));}
+function activeWords(){
+  const all=!isTraining()||area==='all';
+  return getActiveSet().vocab.filter(v=>(all||v.t===area)&&unitsOf(v).some(u=>activeUnits.has(u)));
+}
 function unitLabel(u){return`${getActiveSet().unitName||'Einheit'} ${u}`;}
 
 // ═══════════════════════════════════════════════════════════
@@ -69,6 +114,7 @@ let typed='',tries=0;   // zweiter Versuch: erste Eingabe bleibt im Feld stehen
 let askNote='';         // Hinweis unter der laufenden Frage („stimmt auch …“)
 let lap=null;           // Bilanz der laufenden Runde
 let activeUnits=new Set();
+let area='all';         // Bereich im Training, siehe js/train.js
 let streakHistory=[];
 let unitCompletions={};  // {unitId: "DD.MM.YY"}
 // Session timer (idle-aware via visibilitychange)
@@ -93,7 +139,8 @@ function save(){
   localStorage.setItem(pfx('uc'),JSON.stringify(unitCompletions));
   localStorage.setItem(pfxS('m'),mode);
   localStorage.setItem(pfxS('u'),JSON.stringify([...activeUnits]));
-  localStorage.setItem(pfxP('lang'),activeSetId);
+  if(isTraining())localStorage.setItem(pfxS('k'),area);
+  rememberSet(activeSetId);
   markProfileMtime();
   schedulePush();
   updateTodayChip();
@@ -160,6 +207,7 @@ function completedUnits(set,done){
 
 function load(){
   mode=localStorage.getItem(pfxS('m'))||'a-b';        // must come before pfx() calls
+  area=AREAS[localStorage.getItem(pfxS('k'))]?localStorage.getItem(pfxS('k')):'all';
   _migrateOldKeys();
   loadSetExtensions();                                // Einheiten hängen daran
   _loadDirectional();
@@ -279,8 +327,8 @@ function loadProfiles(){
     profiles=JSON.parse(localStorage.getItem('sq_profiles')||'[]');
     activeProfile=localStorage.getItem('sq_active')||'';
     if(activeProfile){
-      activeSetId=localStorage.getItem(pfxP('lang'))||'es-de';
       customSets=JSON.parse(localStorage.getItem(pfxP('sets'))||'[]');
+      activeSetId=savedSetId();
     }
   }catch(e){profiles=[];activeProfile='';}
 }
@@ -304,8 +352,8 @@ function switchProfile(name){
 function openProfile(name){
   activeProfile=name;
   localStorage.setItem('sq_active',name);
-  activeSetId=localStorage.getItem(pfxP('lang'))||'es-de';
   customSets=JSON.parse(localStorage.getItem(pfxP('sets'))||'[]');
+  activeSetId=savedSetId();
   load();
   renderAll();
   closeMenu();
@@ -512,7 +560,7 @@ function switchSet(id){
   if(id===activeSetId)return;
   endSession();
   activeSetId=id;
-  if(activeProfile){localStorage.setItem(pfxP('lang'),id);markProfileMtime();schedulePush();}
+  if(activeProfile){rememberSet(id);markProfileMtime();schedulePush();}
   load();
   renderAll();
 }
@@ -534,7 +582,7 @@ function toggleMergeTarget(){
   document.getElementById('importMergeTarget').style.display=checked?'block':'none';
   document.getElementById('importNewSetFields').style.display=checked?'none':'block';
   if(checked)document.getElementById('importMergeSet').innerHTML=
-    getAllSets().map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+    getAllSets().filter(s=>!isTraining(s)).map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
 }
 
 function previewCSV(input){

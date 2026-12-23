@@ -13,7 +13,7 @@
 // diese Datei byteweise — aendert sie sich nicht, gibt es kein Update.
 // Neue Dateien unter vocab/ oder learn/ gehoeren zusaetzlich in ASSETS.
 // ═══════════════════════════════════════════════════════════
-const SW_VERSION = '2026-12-21.2';
+const SW_VERSION = '2026-12-23.1';
 const CACHE = 'vokabel-quiz-' + SW_VERSION;
 
 const ASSETS = [
@@ -31,6 +31,7 @@ const ASSETS = [
   'js/merge.js',
   'js/answer.js',
   'js/plan.js',
+  'vocab/es-training.js',
   'vocab/es-de.js',
   'vocab/la-de.js',
   'vocab/la3-de.js',
@@ -38,6 +39,7 @@ const ASSETS = [
   'learn/bio5-de.js',
   'js/store.js',
   'js/quiz.js',
+  'js/train.js',
   'js/ui.js',
   'js/sync.js',
   'js/leaderboard.js',

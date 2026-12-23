@@ -3,7 +3,8 @@
 
 // Icons liegen als <symbol> in index.html (Lucide, ISC-Lizenz).
 function icon(name){return`<svg class="icon" aria-hidden="true"><use href="#i-${name}"></use></svg>`;}
-const words=n=>`${n} ${n===1?'Wort':'Wörter'}`;
+const words=(n,set)=>`${n} ${isTraining(set)?(n===1?'Aufgabe':'Aufgaben'):n===1?'Wort':'Wörter'}`;
+const newWords=n=>`${n} ${isTraining()?(n===1?'neue Aufgabe':'neue Aufgaben'):n===1?'neues Wort':'neue Wörter'}`;
 const inDays=n=>n<=1?'morgen':`in ${n} Tagen`;
 
 // ═══════════════════════════════════════════════════════════
@@ -85,15 +86,15 @@ function renderToday(){
   const set=getActiveSet(),s=lapSize(),units=getAllUnits(),all=units.every(u=>activeUnits.has(u));
   const plan=s.due&&s.fresh?`<strong>${words(s.due)} zum Wiederholen</strong>, ${s.fresh} neue`
     :s.due?`<strong>${words(s.due)} zum Wiederholen</strong>`
-    :s.fresh?`<strong>${s.fresh} ${s.fresh===1?'neues Wort':'neue Wörter'}</strong>`
+    :s.fresh?`<strong>${newWords(s.fresh)}</strong>`
     :s.total?`<strong>Für heute fertig.</strong> ${words(s.nextCount)} zum Wiederholen ${inDays(s.nextIn)}.`:'';
   const name=set.unitName||'Einheit';
   const chosen=all?'alle':units.filter(u=>activeUnits.has(u)).join(', ');
   el.innerHTML=`<div class="today-head">${emblem(set.langA,set.name)}
-<div><h1>${esc(set.name)}</h1><p class="muted">${s.learned} von ${s.total} Wörtern gelernt</p></div></div>
+<div><h1>${esc(set.name)}</h1><p class="muted">${s.learned} von ${s.total} ${isTraining(set)?'Aufgaben':'Wörtern'} gelernt</p></div></div>
 <div class="prog-bg"><div class="prog-fill" style="width:${s.total?s.learned/s.total*100:0}%"></div></div>
 <p class="plan">${plan}</p>
-${dirButtons(set,mode,'setMode')}
+${isTraining(set)?areaButtons():dirButtons(set,mode,'setMode')}
 <button type="button" class="fold" aria-expanded="${unitPanelOpen}" onclick="toggleUnitPanel()"><span>${esc(name)}: ${esc(chosen)}</span>${icon('chevron-down')}</button>
 ${unitPanelOpen?`<div class="unit-chips" role="group" aria-label="${esc(name)} auswählen">
 <button type="button" class="uchip" aria-pressed="${all}" onclick="selectAllUnits()">Alle</button>${units.map((u,i)=>
@@ -106,11 +107,11 @@ ${unitPanelOpen?`<div class="unit-chips" role="group" aria-label="${esc(name)} a
 function renderTiles(){
   const el=document.getElementById('tiles');
   if(!el)return;
-  const tile=(subject,name,sub,attrs)=>`<li><button type="button" class="tile"${subjectAttr(subject)} ${attrs}>${emblem(subject,name)}<span class="tile-name">${esc(name)}</span><span class="tile-sub">${sub}</span></button></li>`;
+  const tile=(subject,name,sub,attrs,old)=>`<li><button type="button" class="tile${old?' is-old':''}"${subjectAttr(subject)} ${attrs}>${emblem(subject,name)}<span class="tile-name">${esc(name)}</span><span class="tile-sub">${sub}</span></button></li>`;
   const sets=getAllSets().map((set,i)=>{
     const s=setSummary(set.id);
-    const sub=!s.learned?`${words(s.total)}, noch neu`:s.due?`${s.due} zum Wiederholen`:`${s.learned} von ${s.total} gelernt`;
-    return tile(set.langA,set.name,sub,`aria-pressed="${set.id===activeSetId}" onclick="chooseSet(getAllSets()[${i}].id)"`);
+    const sub=!s.learned?`${words(s.total,set)}, noch neu`:s.due?`${s.due} zum Wiederholen`:`${s.learned} von ${s.total} gelernt`;
+    return tile(set.langA,set.name,set.old?`Alte Liste, ${sub}`:sub,`aria-pressed="${set.id===activeSetId}" onclick="chooseSet(getAllSets()[${i}].id)"`,set.old);
   });
   const mods=getAllLearnModules().map((m,i)=>tile(m.subject,m.name,`${m.flashcards.length} Karten, ${m.quiz.length} Fragen`,`onclick="showLearn(getAllLearnModules()[${i}].id)"`));
   el.innerHTML=[...sets,...mods].join('');
@@ -152,6 +153,7 @@ function qHead(){
 }
 
 function renderQ(){
+  if(cur.t)return renderTask();
   const set=getActiveSet(),ab=mode==='a-b';
   const free=ab?set.stripArticlesOnB:set.stripArticlesOnA;
   const noun=Answer.wordKind(cur.b)==='noun',into=`Auf ${esc(ab?set.langB:set.langA)}`;
@@ -170,6 +172,7 @@ function renderProps(){
 // Auflösung: Frage und Lösung stehen zusammen, darunter alles, was beim
 // Merken hilft. Sie bleibt stehen, bis jemand auf „Weiter“ tippt.
 function renderReveal(){
+  if(cur.t)return renderTaskReveal();
   const r=result,c=getCorrect(cur),p=getPrompt(cur),ab=mode==='a-b';
   const title={learned:'Richtig, gelernt!',again:'Richtig!',reviewed:'Richtig!',second:'Richtig im zweiten Versuch'}[r.kind]
     ||(r.found?'Richtig gewählt':'Leider falsch');
@@ -183,9 +186,10 @@ ${renderExtraInfo(cur)}`;
 }
 
 function nextTime(r){
-  if(r.kind==='second')return'Zählt noch nicht. Das Wort kommt in dieser Runde noch einmal.';
-  if(r.kind==='wrong')return'Das Wort kommt in dieser Runde noch einmal.';
-  if(r.kind==='again')return'Noch einmal richtig, dann ist es gelernt.';
+  const it=cur.t?'Die Aufgabe':'Das Wort';
+  if(r.kind==='second')return`Zählt noch nicht. ${it} kommt in dieser Runde noch einmal.`;
+  if(r.kind==='wrong')return`${it} kommt in dieser Runde noch einmal.`;
+  if(r.kind==='again')return`Noch einmal richtig, dann ist ${cur.t?'sie':'es'} gelernt.`;
   const s=Plan.summary({vocab:[cur],done:doneSet,sched,now:Plan.nowMin()});
   return`Kommt ${inDays(s.nextIn)} wieder.`;
 }
@@ -211,7 +215,7 @@ function renderExtraInfo(v){
 
 function renderComplete(){
   const l=lap||{right:0,learned:0,reviewed:0,hard:[],units:[],since:0};
-  const done=[l.learned?`${l.learned} ${l.learned===1?'neues Wort':'neue Wörter'} gelernt`:'',l.reviewed?`${l.reviewed} wiederholt`:''].filter(Boolean).join(', ');
+  const done=[l.learned?`${newWords(l.learned)} gelernt`:'',l.reviewed?`${l.reviewed} wiederholt`:''].filter(Boolean).join(', ');
   const s=lapSize(),sec=Math.round((sesTimerSnapshot()-l.since)/1000);
   const more=s.due||s.fresh?`Noch ${[s.due?`${s.due} zum Wiederholen`:'',s.fresh?`${s.fresh} neue`:''].filter(Boolean).join(' und ')}.`
     :s.nextIn?`Für heute fertig. ${words(s.nextCount)} zum Wiederholen ${inDays(s.nextIn)}.`:'';
@@ -220,7 +224,7 @@ ${l.units.length?`<p class="end-unit">${icon('check')}${esc(l.units.map(unitLabe
 <p>${done||'Bis zum nächsten Mal!'}${done?'.':''} ${more}</p>
 <dl class="end-stats"><div><dt>Richtig</dt><dd>${l.right}</dd></div><div><dt>Streak</dt><dd>${streak}</dd></div><div><dt>Zeit</dt><dd>${fmtDur(sec)}</dd></div></dl>
 ${l.hard.length?`<h3>Schau sie dir noch einmal an</h3>
-<ul class="hard">${l.hard.map(v=>`<li><span${langAttr('a')}>${esc(v.a)}</span><span${langAttr('b')}>${esc(v.b)}</span></li>`).join('')}</ul>`:''}`;
+<ul class="hard">${l.hard.map(v=>v.t?taskPair(v):[v.a,v.b]).map(([a,b])=>`<li><span${langAttr('a')}>${esc(a)}</span><span${langAttr('b')}>${esc(b)}</span></li>`).join('')}</ul>`:''}`;
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -251,6 +255,7 @@ function actionBarContent(){
     const lang=langAttr(getAnswerSide());
     return`<div class="p-grid"${lang}>${proposals.map((p,i)=>`<button type="button" class="p-btn" onclick="pickProposal(${i})">${esc(p)}</button>`).join('')}</div>`;
   }
+  if(cur.t==='quiz')return optionButtons();
   const set=getActiveSet(),specials=getSpecialChars();
   // Ein Tipp auf ein Sonderzeichen darf die Tastatur nicht zuklappen.
   const keys=specials.length?`<div class="keys" role="group" aria-label="Sonderzeichen" onmousedown="event.preventDefault()">${
@@ -330,7 +335,7 @@ ${row(ghToken?'cloud':'cloud-off','GitHub-Sync','showSyncSettings',ghToken?'eing
 <h3>Vokabeln</h3>
 <ul class="rows">
 ${row('plus','Eigene Vokabeln laden','openImport','aus einer CSV-Datei')}
-${row('download','Gelernte Wörter exportieren','exportDone',`aus „${esc(set.name)}“, als CSV-Datei`)}
+${isTraining(set)?'':row('download','Gelernte Wörter exportieren','exportDone',`aus „${esc(set.name)}“, als CSV-Datei`)}
 </ul>
 <h3>Spielstand von ${esc(activeProfile)}</h3>
 <ul class="rows">
@@ -386,7 +391,7 @@ function renderUnitOverview(){
     if(!n)return'<td class="ov-none">0</td>';
     return`<td><div class="prog-bg"><div class="prog-fill" style="width:${n/list.length*100}%"></div></div><small>${n} von ${list.length}</small></td>`;
   };
-  panel.innerHTML=dirButtons(set,overviewDir,'setOverviewDir')+(pData.length?`<div class="ov-wrap" tabindex="0" role="region" aria-label="Übersicht">
+  panel.innerHTML=(isTraining(set)?'':dirButtons(set,overviewDir,'setOverviewDir'))+(pData.length?`<div class="ov-wrap" tabindex="0" role="region" aria-label="Übersicht">
 <table class="ov"><thead><tr><th scope="col">${esc(set.unitName||'Einheit')}</th>${pData.map(p=>`<th scope="col"${me(p)}>${esc(p.name)}</th>`).join('')}</tr></thead>
 <tbody>${units.map(u=>{
     const list=set.vocab.filter(v=>unitsOf(v).includes(u));

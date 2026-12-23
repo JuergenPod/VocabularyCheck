@@ -5,6 +5,7 @@ Vokabel-Quiz für die Familie — läuft komplett im Browser (PC, Handy, Tablet)
 ## Was die App kann
 
 - **Vokabelsets**: Spanisch 1. Klasse, Latein 1. Klasse, Latein 3. Klasse (vorinstalliert). Eigene Sets per CSV-Import möglich.
+- **Spanisch-Training**: 888 Aufgaben zu Unidad 1–9 in drei Bereichen: **Lückensätze** aus echten Sätzen, **Verben** in der Gegenwart und **Grammatik** mit Erklärung. Fehlt nur ein Akzent, gibt es einen zweiten Versuch. Nach der Antwort stehen alle Formen des Verbs da.
 - **Kurze Runden, Wiederholen in Abständen**: höchstens 20 Wörter, davon bis zu 8 neue. Nach zwei richtigen Antworten gilt ein Wort als gelernt und kommt dann nach 1, 3, 7, 14 und 30 Tagen wieder. Die Startseite zeigt, was heute dran ist.
 - **Zweiter Versuch bei „fast richtig“**: fehlt nur der Artikel, ein Akzent oder ein Buchstabe, sagt die App das und lässt noch einmal probieren.
 - **Lern-Module**: Themen mit bis zu vier Modi — **Karteikarten** zum Einprägen, **Quiz** mit Multiple-Choice + Erklärung (falsche Fragen kommen wieder), **Textanalyse** (z.B. Erzählperspektive bestimmen) und **offene Fragen** mit Musterlösung. Vorinstalliert: „Epik – Deutsch 3. Klasse“ und „Biologie 5. Klasse“.
@@ -66,6 +67,10 @@ Alle Geräte einmal öffnen und „Neu laden“ antippen. Ein Gerät mit der alt
 
 Einstellungen (Zahnrad) → „In Datei sichern“ legt den Stand des aktiven Profils als Datei ab, „Aus Datei laden“ holt ihn zurück.
 
+### Private Vokabelsets
+
+Sets, die nicht öffentlich werden dürfen, etwa die Wortliste eines Schulbuchs, liegen im Save-Repo unter `sets/<id>.json`. Jedes Gerät mit Token lädt sie beim Abgleich und hat sie danach auch offline. Wie die Datei entsteht: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md).
+
 ### Token-Leak?
 
 Token widerrufen → github.com → PAT-Liste → Revoke. Neuen Token erzeugen. Familie informieren.
@@ -86,7 +91,8 @@ Es gibt zwei Wege:
 | `manifest.webmanifest` | Macht die App installierbar (Name, Icons) |
 | `sw.js` | Service Worker — Offline-Cache und Update |
 | `fonts/`, `icons/` | Schrift für fremdsprachige Wörter, App-Icons, Lizenzen |
-| `js/` | Die App (`answer`, `plan`, `merge`, `store`, `quiz`, `ui`, `sync`, `leaderboard`, `learn`, `pwa`, `app`) plus Tests |
+| `js/` | Die App (`answer`, `plan`, `merge`, `store`, `quiz`, `train`, `ui`, `sync`, `leaderboard`, `learn`, `pwa`, `app`) plus Tests |
+| `vocab/es-training.js` | Spanisch-Training; Quelle und Lizenz der Sätze in `vocab/TATOEBA.txt` |
 | `vocab/es-de.js` | Spanisch 1. Klasse |
 | `vocab/la-de.js` | Latein 1. Klasse |
 | `vocab/la3-de.js` | Latein 3. Klasse |

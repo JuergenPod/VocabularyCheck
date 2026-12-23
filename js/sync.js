@@ -7,6 +7,7 @@
 const APP_REPO      = 'JuergenPod/VocabularyCheck';
 const SAVES_REPO    = 'JuergenPod/VocabularyCheck-Saves';
 const SAVES_FILE    = 'savestates.json';
+const SETS_DIR      = 'sets';               // private Sets, siehe js/store.js
 
 let ghToken='';
 let remoteFileSha='';
@@ -40,6 +41,25 @@ async function ghPutFile(data,sha){
     headers:{'Accept':'application/vnd.github+json','Authorization':`Bearer ${ghToken}`,'Content-Type':'application/json'},
     body:JSON.stringify(body)
   });
+}
+
+// ── Private Sets ──────────────────────────────────
+// Erst die Liste, dann nur, was neu oder geändert ist. Fehlt der Ordner oder
+// geht etwas schief, bleibt der Abgleich der Spielstände davon unberührt.
+async function pullPrivateSets(){
+  const get=(path,accept)=>fetch(`https://api.github.com/repos/${SAVES_REPO}/contents/${path}`,{
+    headers:{'Accept':accept,'Authorization':`Bearer ${ghToken}`},cache:'no-store'});
+  try{
+    const r=await get(SETS_DIR,'application/vnd.github+json');
+    if(!r.ok)return;
+    for(const f of await r.json()){
+      const id=(/^([a-z0-9-]+)\.json$/.exec(f.name)||[])[1];
+      if(f.type!=='file'||!id||(getBuiltinSet(id)&&localStorage.getItem(`sq_setsha:${id}`)===f.sha))continue;
+      const c=await get(`${SETS_DIR}/${f.name}`,'application/vnd.github.raw+json');
+      const set=c.ok?await c.json():null;
+      if(validSet(set)&&set.id===id)storePrivateSet(set,f.sha);
+    }
+  }catch(e){console.warn('[sets]',e);}
 }
 
 // ── Snapshot build & merge ────────────────────────
@@ -99,6 +119,7 @@ async function pullFromGitHub(){
     remoteFileSha=sha||'';
     localStorage.setItem('sq_gh_file_sha',remoteFileSha);
     if(exists)mergeRemoteIntoLocal(data);
+    await pullPrivateSets();
     localStorage.setItem('sq_gh_last_sync',new Date().toISOString());
     updateSyncStatus('ok');
   }catch(e){

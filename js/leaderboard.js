@@ -34,6 +34,7 @@ function computeLeaderboardData(){
     if(parts.length!==3)continue;
     const[setId,dir,key]=parts;
     if(dir!=='a-b'&&dir!=='b-a')continue;
+    if(isTraining(getBuiltinSet(setId)))continue;        // Aufgaben sind keine Wörter
     if(key==='d'){
       try{
         JSON.parse(localStorage.getItem(k)||'[]').forEach(id=>byProf[prof].done.add(`${setId}:${id}`));

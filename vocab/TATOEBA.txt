@@ -1,0 +1,13 @@
+Viele Lückensätze in es-training.js stammen aus Tatoeba, https://tatoeba.org
+(Export vom 19.12.2026).
+
+Lizenz:   Creative Commons Attribution 2.0 France (CC BY 2.0 FR)
+          https://creativecommons.org/licenses/by/2.0/fr/
+Autoren:  stehen mit der Satznummer im Feld src jeder Aufgabe und in der App
+          unter der Auflösung. Ein Satz ist unter
+          https://tatoeba.org/de/sentences/show/<Nummer> zu finden.
+Geändert: In jedem spanischen Satz ist ein Wort durch eine Lücke ersetzt.
+          Steht bei src nur eine Nummer, ist die deutsche Übersetzung nicht
+          von Tatoeba, sondern für diese App geschrieben.
+
+Sätze ohne src, Grammatikfragen und Erklärungen sind für diese App geschrieben.

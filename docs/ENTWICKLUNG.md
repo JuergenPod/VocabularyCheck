@@ -18,6 +18,7 @@ js/
   plan.js                   ← Lernplan: Wiederholungen ┘
   store.js                  ← Profile, Sets, Quiz-State, localStorage
   quiz.js                   ← Runde, Antworten, Auswahlantworten, Einheiten-Filter
+  train.js                  ← Training: Lückensätze, Verbformen, Grammatikfragen
   ui.js                     ← Startseite, Runde, Sheets, Einstellungen, Fach-Akzent, Dark Mode
   sync.js                   ← GitHub-Sync, Update-Banner
   leaderboard.js            ← Bestenliste über alle Profile
@@ -27,6 +28,7 @@ js/
   *.test.js                 ← node --test js/*.test.js
 vocab/
   es-de.js                  ← Spanisch 1. Klasse; registriert sich in window.VOCAB_REGISTRY
+  es-training.js            ← Spanisch-Training (kind:'training'); TATOEBA.txt = Quelle und Lizenz
   la-de.js
   la3-de.js
 learn/
@@ -295,6 +297,7 @@ egal ob die Antwort richtig oder falsch war.
 | `stripArticlesOnA/B` | Deutsche Artikel (`der/die/das/ein/eine …`) dürfen auf dieser Seite fehlen. Fremdsprachige zählen immer: `el`/`la` gehört zum Wort |
 | `grammarOnA` | Seite A führt Zusätze wie `addere 3`, `aetas f.`, `praeter + Akk.`, die niemand tippen muss (Latein) |
 | `unitName` | Name der Einheiten: „Unidad“, „Modul“. Ohne Angabe „Einheit“ |
+| `old` | `true` = abgelöstes Set. Die Kachel ist grau und heißt „Alte Liste“, das Set bleibt benutzbar |
 | `flagA/B` | Altbestand, wird nicht mehr angezeigt |
 
 **Set-IDs sind so endgültig wie Wort-IDs.** `es-de` (Spanisch 1. Klasse) und
@@ -302,6 +305,57 @@ egal ob die Antwort richtig oder falsch war.
 Druckfehler und abweichende Übersetzungen des Schulbuchs stehen im Kopf von
 `vocab/es1-de.js`. Diese Datei stammt aus dem Buch und liegt deshalb **nicht** im
 öffentlichen Repo. Fehlt sie, überspringt `load.test.js` die Tests dazu.
+
+### Private Sets
+
+Was nicht öffentlich werden darf, liegt im privaten Save-Repo unter
+`sets/<id>.json`: dasselbe Objekt, das eine `vocab/`-Datei registriert, nur als
+JSON. So entsteht die Datei aus der lokalen Fassung:
+
+```
+node -e "global.window={};require('./vocab/es1-de.js');require('fs').writeFileSync('es1-de.json',JSON.stringify(window.VOCAB_REGISTRY[0]))"
+```
+
+- `pullPrivateSets()` in `js/sync.js` holt beim Abgleich die Liste und lädt nur
+  neue oder geänderte Dateien. Ein Fehler dabei stört den Spielstand nicht.
+- Auf dem Gerät liegt das Set unter `sq_set:<id>`, die Fassung unter
+  `sq_setsha:<id>`. Beides gehört nicht zum Spielstand und wird nicht abgeglichen.
+- Ein mitgeliefertes Set mit derselben ID geht vor: Am Entwicklungsrechner gilt
+  die Datei im Ordner.
+- Welches Set zuletzt offen war, steht unter `<Profil>:set`. Der alte Schlüssel
+  `<Profil>:lang` bekommt nur Sets, die auch alte App-Fassungen kennen. Sonst
+  speicherten sie Fortschritt unter einer fremden ID.
+
+## Training (`js/train.js`)
+
+Ein Set mit `kind:'training'` enthält Aufgaben statt Wörter. Runde, Lernplan,
+Speicherung und Abgleich sind dieselben wie bei Vokabeln, immer in Richtung `a-b`.
+Statt der Richtung wählt man den Bereich, gespeichert unter `<Profil>:<Set>:k`.
+
+| Feld | Zweck |
+|---|---|
+| `id`, `u` | wie bei Vokabeln. **IDs nie ändern.** Lücken ab 1001, Verben ab 11001, Grammatik ab 21001, die Tausenderstelle ist die Unidad |
+| `t` | `gap` Lückensatz, `verb` Verbform, `quiz` Grammatikfrage zum Antippen |
+| `a`, `b` | Frage mit `___` für die Lücke (bei `verb` die Grundform) und richtige Antwort |
+| `h`, `v` | Hinweis im Lückensatz; Verb, dessen Formen die Auflösung zeigt |
+| `p` | Person 0–5 bei `verb`: yo, tú, él, nosotros, vosotros, ellos |
+| `opts` | falsche Antworten bei `quiz` |
+| `de`, `x` | deutsche Übersetzung, Erklärung |
+| `ok` | weitere richtige Antworten |
+| `src` | Satznummern und Autoren bei Tatoeba. Pflicht für übernommene Sätze (CC BY) |
+
+Die Formen stehen einmal pro Verb in `verbs:{tener:{de:'haben',f:[…]}}`.
+
+- Mitgetippte Nachbarwörter („me levanto“) und Pronomen („nosotros tenemos“)
+  sind erlaubt.
+- Einen zweiten Versuch gibt es nur bei Akzenten und wenn *me, te, se …* fehlt.
+  Ein anderer Buchstabe ist bei Verben schnell eine andere Person.
+- Nach einem Fehler kommt gleich die Auflösung, keine Auswahlrunde.
+- Aufgaben zählen in der Bestenliste nicht als Wörter.
+- Neue Runden nehmen Aufgaben in der Reihenfolge der Datei. Darum sind die drei
+  Bereiche dort gemischt.
+- Neue Sätze: Die Lücke muss mit Satz, Hinweis und Übersetzung eindeutig sein.
+  Gibt es eine zweite richtige Antwort, gehört sie in `ok`.
 
 ## Lern-Modul hinzufügen
 

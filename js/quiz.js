@@ -23,6 +23,7 @@ function getAnswerSide(){return mode==='a-b'?'b':'a';}
 // entry.ok sind weitere richtige Antworten, die nicht mit angezeigt werden:
 // „der Stuhl“ steht im Buch, „der Sessel“ sagt man in Österreich.
 function check(input,entry){
+  if(entry.t)return checkTask(input,entry);
   const side=getAnswerSide(),strip=stripsArticles(side);
   if(Answer.matches(input,getCorrect(entry),strip,side==='a'&&!!getActiveSet().grammarOnA))return true;
   return side==='b'&&(entry.ok||[]).some(o=>Answer.matches(input,o,strip));
@@ -31,7 +32,7 @@ function check(input,entry){
 // Passt die gestellte Frage auch auf dieses andere Wort? „lernen“ heißt
 // estudiar und aprender, „el tiempo“ ist die Zeit und das Wetter.
 function sameQuestion(v,entry){
-  if(v.id===entry.id)return false;
+  if(v.id===entry.id||entry.t)return false;
   if(mode==='a-b')return Answer.fitsQuestion(entry.a,v.a,!!getActiveSet().grammarOnA);
   return[v.b,...(v.ok||[])].some(b=>Answer.fitsQuestion(entry.b,b));
 }
@@ -44,6 +45,7 @@ function isAmbiguous(entry){return getActiveSet().vocab.some(v=>sameQuestion(v,e
 // Fast richtig? Nicht, wenn es ein anderes Wort aus dem Set ist: „casado“
 // ist kein vertipptes „cansado“.
 function almost(input,entry){
+  if(entry.t)return almostTask(input,entry);
   const side=getAnswerSide(),strip=stripsArticles(side),grammar=side==='a'&&!!getActiveSet().grammarOnA;
   const targets=[getCorrect(entry),...(side==='b'?entry.ok||[]:[])];
   const why=targets.map(t=>Answer.nearMiss(input,t,strip,grammar)).find(Boolean);
@@ -83,6 +85,7 @@ function pick(){
   askNote='';typed='';tries=0;result=null;
   if(!pool.length){phase='complete';return;}
   cur=pool[0];
+  options=cur.t==='quiz'?shuffle([cur.b,...cur.opts]):[];
   phase='question';
 }
 
@@ -175,6 +178,8 @@ function markWrong(text){
   if(lap&&!lap.hard.includes(cur))lap.hard.push(cur);
   if(doneSet.has(cur.id)){sched[cur.id]=Plan.after(sched[cur.id],false,Plan.nowMin());save();}
   askAgain(4);
+  // Bei einer Aufgabe hilft die Erklärung mehr als noch eine Auswahl.
+  if(cur.t){reveal({ok:false,kind:'wrong',given:text});return;}
   result={ok:false,given:text};
   proposals=makeProposals(cur);
   askNote='';phase='proposals';render();
@@ -200,7 +205,7 @@ function resetProgress(){
   const n=dirs.reduce((sum,dir)=>{
     try{return sum+JSON.parse(localStorage.getItem(key(dir,'d'))||'[]').length;}catch(e){return sum;}
   },0);
-  if(!confirm(`Fortschritt in „${getActiveSet().name}“ löschen?\n${n} gelernte Wörter, beide Richtungen, auf allen Geräten.`))return;
+  if(!confirm(`Fortschritt in „${getActiveSet().name}“ löschen?\n${isTraining()?`${n} gelernte Aufgaben`:`${n} gelernte Wörter, beide Richtungen`}, auf allen Geräten.`))return;
   endSession();
   const now=new Date().toISOString();
   dirs.forEach(dir=>{
