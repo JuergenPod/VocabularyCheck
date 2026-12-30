@@ -106,8 +106,13 @@ Wenn eine Funktion reine Logik ist, gehört sie nach `merge.js`, `answer.js` ode
   weiter, bis nichts mehr fällig ist, dann steht dort „Mehr ist heute nicht fällig.“ und nur
   noch „Fertig“. Am Einheiten-Filter ändert das nichts, denn er würde auf andere
   Geräte übertragen.
-- Ist nichts fällig und nichts neu, heißt der Knopf „Trotzdem üben“. Richtige
-  Antworten verschieben dann nichts, falsche setzen zurück wie immer.
+- Ist in den gewählten Einheiten nichts fällig und nichts neu, in anderen aber
+  schon (`onlyReviewLeft()`), startet der große Knopf unten diese
+  Wiederholungsrunde. Der Hinweis in der Karte entfällt dann, an seiner Stelle
+  steht klein „Trotzdem üben“ für die gewählten Einheiten.
+- Ist nirgends etwas fällig und in der Auswahl nichts neu, heißt der große Knopf
+  „Trotzdem üben“. Bei diesem freien Üben verschieben richtige Antworten
+  nichts, falsche setzen zurück wie immer.
 
 Ablauf in `js/quiz.js`: `phase` ist `start` → `question` → (`proposals`) → `ok` →
 … → `complete`. Die Auflösung bleibt stehen, bis jemand auf „Weiter“ tippt.

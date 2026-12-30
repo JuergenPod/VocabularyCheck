@@ -385,6 +385,39 @@ test('Hinweis: im Training nur für den gewählten Bereich',()=>{
   assert.equal(hintIn(app),HINT);
 });
 
+// Drei Fälle für den großen Knopf. Einheit 3 ist gewählt, Fälliges liegt in 2.
+const finish=u=>`getActiveSet().vocab.filter(v=>v.u==='${u}').forEach(v=>{doneSet.add(v.id);sched[v.id]=Plan.learned(Plan.nowMin());});`;
+const buttons=html=>[...html.matchAll(/<button[^>]*onclick="(\w+)\([^"]*"[^>]*>(.*?)<\/button>/gs)].map(m=>({fn:m[1],text:m[2].replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim()}));
+const mainBtn=app=>buttons(app._els.actionBar.innerHTML);
+const cardStart=app=>buttons(app._els.todayCard.innerHTML).filter(b=>['startQuiz','startReview'].includes(b.fn));
+
+test('Großer Knopf: gewählte Einheit fertig, anderswo Fälliges: wiederholen',()=>{
+  const app=boot(),$=app.$;
+  $(`createProfile('Kind1');${finish('3')}${learnUnits('2')}activeUnits=new Set(['3']);save();renderAll()`);
+  assert.deepEqual(mainBtn(app),[{fn:'startReview',text:HINT}]);
+  assert.deepEqual(cardStart(app),[{fn:'startQuiz',text:'Trotzdem üben'}],'klein in der Karte, der Hinweis entfällt');
+  $('startReview()');
+  assert.ok($(`pool.length&&pool.every(v=>v.u==='2')`),'der große Knopf wiederholt Fälliges');
+  $('quitQuiz()');
+  assert.deepEqual(mainBtn(app),[{fn:'startReview',text:HINT}],'nach dem Abbruch wieder da');
+  $('startQuiz()');
+  assert.ok($(`pool.length&&pool.every(v=>v.u==='3')`),'„Trotzdem üben“ bleibt in der gewählten Einheit');
+});
+
+test('Großer Knopf: in der gewählten Einheit ist noch etwas zu tun: Runde starten, Hinweis in der Karte',()=>{
+  const app=boot(),$=app.$;
+  $(`createProfile('Kind1');${learnUnits('2')}activeUnits=new Set(['3']);save();renderAll()`);
+  assert.deepEqual(mainBtn(app),[{fn:'startQuiz',text:'Runde starten: 8 Wörter'}]);
+  assert.deepEqual(cardStart(app),[{fn:'startReview',text:HINT}]);
+});
+
+test('Großer Knopf: nirgends etwas fällig: Trotzdem üben',()=>{
+  const app=boot(),$=app.$;
+  $(`createProfile('Kind1');${finish('3')}activeUnits=new Set(['3']);save();renderAll()`);
+  assert.deepEqual(mainBtn(app),[{fn:'startQuiz',text:'Trotzdem üben'}]);
+  assert.deepEqual(cardStart(app),[]);
+});
+
 test('Wiederholungsrunde: nur Fälliges aus allen Einheiten, der Filter bleibt',()=>{
   const app=boot(),$=app.$;
   $(`createProfile('Kind1');${learnUnits('1','2')}activeUnits=new Set(['3']);save();renderAll()`);

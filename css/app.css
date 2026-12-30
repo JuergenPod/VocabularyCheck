@@ -169,7 +169,8 @@ small{font-size:var(--t-xs);font-weight:400;color:var(--muted)}
 .btn-primary:hover{filter:brightness(1.08)}
 .btn-outline{background:var(--card);border:1px solid var(--line);color:var(--ink)}
 .btn-outline:hover{border-color:var(--accent-line);color:var(--accent)}
-.btn-wide{width:100%;min-height:52px;font-size:var(--t-md)}
+.btn-wide{width:100%;min-height:52px;padding-block:8px;font-size:var(--t-md);line-height:1.35}
+.btn-wide small{display:block;color:inherit;font-size:var(--t-sm);font-weight:400}
 .icon-btn{
   width:var(--tap);height:var(--tap);flex:none;display:grid;place-items:center;
   border-radius:var(--r-md);color:var(--ink);transition:background .15s;
@@ -282,6 +283,8 @@ small{font-size:var(--t-xs);font-weight:400;color:var(--muted)}
   font-size:var(--t-sm);font-weight:600;line-height:1.35;
 }
 .elsewhere small{display:block;color:var(--ink)}
+/* Freies Ueben, wenn der grosse Knopf unten das Wiederholen anbietet */
+.anyway{display:block;margin:-12px 0 8px;padding-right:14px}
 .unit-chips{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 10px}
 .uchip{
   min-width:var(--tap);min-height:var(--tap);padding:0 12px;

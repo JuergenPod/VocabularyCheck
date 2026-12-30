@@ -121,6 +121,9 @@ function dueElsewhere(){
   return Plan.hiddenDueUnit({vocab:areaWords(),unitsOf,active:activeUnits,units:getAllUnits(),done:doneSet,sched,now:Plan.nowMin()});
 }
 
+// In den gewählten Einheiten ist nichts zu tun, in anderen schon.
+function onlyReviewLeft(){return!lapSize().size&&dueElsewhere()!==null;}
+
 // Nur Fälliges, aus allen Einheiten. Der Einheiten-Filter bleibt unberührt, er
 // würde sonst auf andere Geräte übertragen. Gilt bis endSession().
 function startReview(){reviewing=true;startQuiz();}

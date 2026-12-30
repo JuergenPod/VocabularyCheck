@@ -88,6 +88,16 @@ function readyText(){
   return on.length===1?`${esc(unitLabel(on[0]))} ist für heute fertig.`:'Die gewählten Einheiten sind für heute fertig.';
 }
 
+// Ohne Anzahl: „271 fällig“ schreckt ab, eine Runde ist zu schaffen. Ohne
+// Einheit: Die Runde mischt alle.
+const REVIEW_LABEL='<span>1 Runde wiederholen <small>Fälliges aus allen Einheiten</small></span>';
+
+// Steht das Wiederholen schon auf dem großen Knopf, bleibt hier nur das freie Üben.
+function secondStart(){
+  if(onlyReviewLeft())return'<button type="button" class="link-btn anyway" onclick="startQuiz()">Trotzdem üben</button>';
+  return dueElsewhere()===null?'':`<button type="button" class="elsewhere" onclick="startReview()">${icon('refresh-cw')}${REVIEW_LABEL}</button>`;
+}
+
 function renderToday(){
   const el=document.getElementById('todayCard');
   if(!el)return;
@@ -103,7 +113,7 @@ function renderToday(){
 <div><h1>${esc(set.name)}</h1><p class="muted">${s.learned} von ${s.total} ${isTraining(set)?'Aufgaben':'Wörtern'} gelernt</p></div></div>
 <div class="prog-bg"><div class="prog-fill" style="width:${s.total?s.learned/s.total*100:0}%"></div></div>
 <p class="plan">${plan}</p>
-${/* Ohne Anzahl: „271 fällig“ schreckt ab, eine Runde ist zu schaffen. Ohne Einheit: Die Runde mischt alle. */dueElsewhere()===null?'':`<button type="button" class="elsewhere" onclick="startReview()">${icon('refresh-cw')}<span>1 Runde wiederholen <small>Fälliges aus allen Einheiten</small></span></button>`}
+${secondStart()}
 ${isTraining(set)?areaButtons():dirButtons(set,mode,'setMode')}
 <button type="button" class="fold" aria-expanded="${unitPanelOpen}" onclick="toggleUnitPanel()"><span>${esc(name)}: ${esc(chosen)}</span>${icon('chevron-down')}</button>
 ${unitPanelOpen?`<div class="unit-chips" role="group" aria-label="${esc(name)} auswählen">
@@ -252,6 +262,7 @@ function renderActionBar(){
 function actionBarContent(){
   const main=(label,fn,id='')=>`<button type="button" class="btn btn-primary btn-wide"${id?` id="${id}"`:''} onclick="${fn}()">${label}</button>`;
   if(phase==='start'){
+    if(onlyReviewLeft())return main(REVIEW_LABEL,'startReview');
     const s=lapSize();
     return main(s.size?`Runde starten: ${words(s.size)}`:'Trotzdem üben','startQuiz');
   }
