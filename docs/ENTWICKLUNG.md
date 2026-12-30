@@ -91,6 +91,16 @@ Wenn eine Funktion reine Logik ist, gehört sie nach `merge.js`, `answer.js` ode
 - Falsch bei einer Wiederholung heißt: zurück auf Stufe 0, noch in derselben
   Runde wieder. Aus `:d` verschwindet das Wort nicht, „gelernt“ sinkt also nie.
 - Früher Gelerntes ohne Eintrag im Lernplan ist sofort einmal fällig.
+- Die Runde kennt nur die gewählten Einheiten. Ist in anderen etwas fällig,
+  nennt die Heute-Karte **eine** davon: die mit den meisten fälligen Wörtern, bei
+  Gleichstand die erste in der Reihenfolge (`Plan.hiddenDueUnit`). Es zählen nur
+  das aktive Set, die aktuelle Richtung und im Training der gewählte Bereich. Ein
+  Wort mit `also` zählt für alle seine Einheiten, aber gar nicht, wenn eine davon
+  gewählt ist. Die Anzahl steht nie dabei.
+- Ein Tipp auf den Hinweis startet eine **Wiederholungsrunde** (`startReview()`):
+  nur Fälliges, aus allen Einheiten, nichts Neues. „Nächste Runde“ wiederholt
+  weiter, bis nichts mehr fällig ist. Am Einheiten-Filter ändert das nichts, denn
+  er würde auf andere Geräte übertragen.
 - Ist nichts fällig und nichts neu, heißt der Knopf „Trotzdem üben“. Richtige
   Antworten verschieben dann nichts, falsche setzen zurück wie immer.
 

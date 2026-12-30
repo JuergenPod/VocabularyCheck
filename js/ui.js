@@ -84,16 +84,20 @@ function renderToday(){
   const el=document.getElementById('todayCard');
   if(!el)return;
   const set=getActiveSet(),s=lapSize(),units=getAllUnits(),all=units.every(u=>activeUnits.has(u));
+  const other=dueElsewhere(),on=units.filter(u=>activeUnits.has(u));
+  // „Für heute fertig“ stimmt nicht, solange anderswo etwas fällig ist.
+  const ready=other===null?'Für heute fertig.':on.length===1?`${esc(unitLabel(on[0]))} ist für heute fertig.`:'Die gewählten Einheiten sind für heute fertig.';
   const plan=s.due&&s.fresh?`<strong>${words(s.due)} zum Wiederholen</strong>, ${s.fresh} neue`
     :s.due?`<strong>${words(s.due)} zum Wiederholen</strong>`
     :s.fresh?`<strong>${newWords(s.fresh)}</strong>`
-    :s.total?`<strong>Für heute fertig.</strong> ${words(s.nextCount)} zum Wiederholen ${inDays(s.nextIn)}.`:'';
+    :s.total?`<strong>${ready}</strong> ${words(s.nextCount)} zum Wiederholen ${inDays(s.nextIn)}.`:'';
   const name=set.unitName||'Einheit';
-  const chosen=all?'alle':units.filter(u=>activeUnits.has(u)).join(', ');
+  const chosen=all?'alle':on.join(', ');
   el.innerHTML=`<div class="today-head">${emblem(set.langA,set.name)}
 <div><h1>${esc(set.name)}</h1><p class="muted">${s.learned} von ${s.total} ${isTraining(set)?'Aufgaben':'Wörtern'} gelernt</p></div></div>
 <div class="prog-bg"><div class="prog-fill" style="width:${s.total?s.learned/s.total*100:0}%"></div></div>
 <p class="plan">${plan}</p>
+${/* Ohne Anzahl: „271 fällig“ schreckt ab, eine Runde ist zu schaffen. */other===null?'':`<button type="button" class="elsewhere" onclick="startReview()">${icon('refresh-cw')}<span>1 Runde wiederholen <small>Auch in ${esc(unitLabel(other))} ist etwas fällig</small></span></button>`}
 ${isTraining(set)?areaButtons():dirButtons(set,mode,'setMode')}
 <button type="button" class="fold" aria-expanded="${unitPanelOpen}" onclick="toggleUnitPanel()"><span>${esc(name)}: ${esc(chosen)}</span>${icon('chevron-down')}</button>
 ${unitPanelOpen?`<div class="unit-chips" role="group" aria-label="${esc(name)} auswählen">
@@ -110,7 +114,7 @@ function renderTiles(){
   const tile=(subject,name,sub,attrs,old)=>`<li><button type="button" class="tile${old?' is-old':''}"${subjectAttr(subject)} ${attrs}>${emblem(subject,name)}<span class="tile-name">${esc(name)}</span><span class="tile-sub">${sub}</span></button></li>`;
   const sets=getAllSets().map((set,i)=>{
     const s=setSummary(set.id);
-    const sub=!s.learned?`${words(s.total,set)}, noch neu`:s.due?`${s.due} zum Wiederholen`:`${s.learned} von ${s.total} gelernt`;
+    const sub=!s.learned?`${words(s.total,set)}, noch neu`:s.due?'Wiederholung offen':`${s.learned} von ${s.total} gelernt`;
     return tile(set.langA,set.name,set.old?`Alte Liste, ${sub}`:sub,`aria-pressed="${set.id===activeSetId}" onclick="chooseSet(getAllSets()[${i}].id)"`,set.old);
   });
   const mods=getAllLearnModules().map((m,i)=>tile(m.subject,m.name,`${m.flashcards.length} Karten, ${m.quiz.length} Fragen`,`onclick="showLearn(getAllLearnModules()[${i}].id)"`));
@@ -217,7 +221,7 @@ function renderComplete(){
   const l=lap||{right:0,learned:0,reviewed:0,hard:[],units:[],since:0};
   const done=[l.learned?`${newWords(l.learned)} gelernt`:'',l.reviewed?`${l.reviewed} wiederholt`:''].filter(Boolean).join(', ');
   const s=lapSize(),sec=Math.round((sesTimerSnapshot()-l.since)/1000);
-  const more=s.due||s.fresh?`Noch ${[s.due?`${s.due} zum Wiederholen`:'',s.fresh?`${s.fresh} neue`:''].filter(Boolean).join(' und ')}.`
+  const more=reviewing&&s.due?'Es ist noch etwas zu wiederholen.':s.due||s.fresh?`Noch ${[s.due?`${s.due} zum Wiederholen`:'',s.fresh?`${s.fresh} neue`:''].filter(Boolean).join(' und ')}.`
     :s.nextIn?`Für heute fertig. ${words(s.nextCount)} zum Wiederholen ${inDays(s.nextIn)}.`:'';
   return`<h2 class="end-title">${l.hard.length||!l.right?'Runde geschafft':'Runde ohne Fehler!'}</h2>
 ${l.units.length?`<p class="end-unit">${icon('check')}${esc(l.units.map(unitLabel).join(', '))} komplett gelernt</p>`:''}

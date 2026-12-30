@@ -97,3 +97,43 @@ test('ein Wort kommt frühestens nach ein paar anderen wieder',()=>{
   assert.equal(P.requeue(words(2),w,4).findIndex(x=>x.id===99),2);
   assert.equal(q.length,10,'die übergebene Liste wird nicht verändert');
 });
+
+// ── Fälliges in nicht gewählten Einheiten ─────────────────
+const unitsOf=v=>[v.u,...(v.also||[])];
+// {'8':3} heißt: drei gelernte, fällige Wörter in Einheit 8.
+function dueIn(perUnit){
+  const vocab=[];
+  for(const u of Object.keys(perUnit))for(let i=0;i<perUnit[u];i++)vocab.push({id:vocab.length+1,a:'a',b:'b',u});
+  return vocab;
+}
+const hidden=(vocab,active,more)=>P.hiddenDueUnit({vocab,unitsOf,active:new Set(active),units:['1','7','8','9'],
+  done:new Set(vocab.map(v=>v.id)),sched:{},now:NOW,...more});
+
+test('ausgeblendet: genannt wird die Einheit mit den meisten fälligen Wörtern',()=>{
+  assert.equal(hidden(dueIn({1:2,8:5,9:3}),['7']),'8');
+});
+
+test('ausgeblendet: gewählte Einheiten werden nie genannt',()=>{
+  assert.equal(hidden(dueIn({1:2,7:9,9:3}),['7']),'9');
+  assert.equal(hidden(dueIn({7:9}),['7']),null);
+});
+
+test('ausgeblendet: nicht Fälliges und nie Gelerntes zählen nicht',()=>{
+  const v=dueIn({1:1,8:3,9:2});                    // ids: 1 | 2 3 4 | 5 6
+  const sched={2:[1,NOW],3:[1,NOW],4:[1,NOW]};
+  assert.equal(hidden(v,['7'],{sched}),'9');
+  assert.equal(hidden(v,['7'],{sched,done:new Set([1,2,3,4])}),'1');
+  assert.equal(hidden(v,['7'],{done:new Set()}),null);
+});
+
+test('ausgeblendet: bei Gleichstand gilt die Reihenfolge der Einheiten',()=>{
+  assert.equal(hidden(dueIn({9:2,8:2}),['7']),'8');
+});
+
+test('ausgeblendet: ein Wort aus zwei Einheiten fehlt nur, wenn keine davon gewählt ist',()=>{
+  const both={id:1,a:'a',b:'b',u:'8',also:['7']};
+  assert.equal(hidden([both],['7']),null,'kommt schon in der Runde vor');
+  // In 9 zählt es wie dort eigene Wörter: Wer 9 wählt, bekommt es auch.
+  const v=[...dueIn({1:2,9:2}),{id:99,a:'a',b:'b',u:'8',also:['9']}];
+  assert.equal(hidden(v,['7']),'9');
+});

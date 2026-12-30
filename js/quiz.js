@@ -106,14 +106,27 @@ function lapProgress(){
   if(!lap||!lap.steps)return 0;
   return Math.max(0,1-pool.reduce((n,v)=>n+hitsLeft(v),0)/lap.steps);
 }
+// Woraus die Runde schöpft: die gewählten Einheiten oder, beim Wiederholen,
+// alles schon Gelernte.
+function roundWords(){return reviewing?areaWords().filter(v=>doneSet.has(v.id)):activeWords();}
 function lapSize(){
-  const s=Plan.summary({vocab:activeWords(),done:doneSet,sched,now:Plan.nowMin()});
+  const s=Plan.summary({vocab:roundWords(),done:doneSet,sched,now:Plan.nowMin()});
   const fresh=Math.min(s.fresh,Plan.FRESH_PER_ROUND);
   return{...s,size:Math.min(s.due,Plan.ROUND_SIZE-fresh)+fresh};
 }
 
+// Die Runde kennt nur die gewählten Einheiten. Was anderswo fällig ist, bliebe
+// sonst unbemerkt liegen. Liest nur, der Filter bleibt, wie er ist.
+function dueElsewhere(){
+  return Plan.hiddenDueUnit({vocab:areaWords(),unitsOf,active:activeUnits,units:getAllUnits(),done:doneSet,sched,now:Plan.nowMin()});
+}
+
+// Nur Fälliges, aus allen Einheiten. Der Einheiten-Filter bleibt unberührt, er
+// würde sonst auf andere Geräte übertragen. Gilt bis endSession().
+function startReview(){reviewing=true;startQuiz();}
+
 function startQuiz(){
-  const words=activeWords(),now=Plan.nowMin();
+  const words=roundWords(),now=Plan.nowMin();
   if(!sesStart){sesCorrect=0;streak=0;sesMaxStreak=0;sesTimerStart();}
   pool=Plan.round({vocab:words,done:doneSet,sched,counts,now,shuffle});
   // Nichts fällig, nichts neu: freies Üben. Richtiges verschiebt dann nichts.

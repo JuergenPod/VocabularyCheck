@@ -274,6 +274,14 @@ small{font-size:var(--t-xs);font-weight:400;color:var(--muted)}
 .today-head{display:flex;align-items:center;gap:14px;margin-bottom:14px}
 .today-head .emblem{width:52px;height:52px;font-size:1.875rem}
 .plan{margin:16px 0}
+/* Faelliges in nicht gewaehlten Einheiten: startet eine Wiederholungsrunde */
+.elsewhere{
+  width:100%;min-height:var(--tap);margin:-4px 0 16px;padding:8px 14px;
+  display:flex;align-items:center;gap:12px;text-align:left;
+  border-radius:var(--r-md);background:var(--accent-soft);color:var(--accent);
+  font-size:var(--t-sm);font-weight:600;line-height:1.35;
+}
+.elsewhere small{display:block;color:var(--ink)}
 .unit-chips{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 10px}
 .uchip{
   min-width:var(--tap);min-height:var(--tap);padding:0 12px;

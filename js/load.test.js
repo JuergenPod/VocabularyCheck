@@ -337,6 +337,107 @@ test('Fortschritt zählt nur die gewählten Einheiten',()=>{
   assert.ok(parseFloat(/width:([\d.]+)%/.exec(app._els.todayCard.innerHTML)[1])<=100);
 });
 
+// ── Fälliges in nicht gewählten Einheiten ─────────────────
+// Ohne Eintrag im Lernplan ist Gelerntes sofort fällig.
+const learnUnits=(...us)=>`getActiveSet().vocab.filter(v=>${JSON.stringify(us)}.includes(v.u)).forEach(v=>doneSet.add(v.id));`;
+const hintIn=app=>(/<button[^>]*class="elsewhere".*?<\/button>/s.exec(app._els.todayCard.innerHTML)||[''])[0].replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+
+test('Hinweis: Fälliges in einer nicht gewählten Einheit steht auf der Heute-Karte',()=>{
+  const app=boot(),$=app.$;
+  $(`createProfile('Kind1');${learnUnits('2')}activeUnits=new Set(['3']);save();renderAll()`);
+  assert.equal(hintIn(app),'1 Runde wiederholen Auch in Einheit 2 ist etwas fällig');
+  $(`toggleUnit('2')`);
+  assert.equal(hintIn(app),'','die Einheit ist jetzt gewählt');
+  $('selectAllUnits()');
+  assert.equal(hintIn(app),'','bei „Alle“ ist nichts ausgeblendet');
+});
+
+test('Hinweis: zählt nur in der aktuellen Richtung',()=>{
+  const app=boot(),$=app.$;
+  $(`createProfile('Kind1');${learnUnits('2')}activeUnits=new Set(['3']);save();setMode('b-a')`);
+  assert.equal(hintIn(app),'');
+  $(`setMode('a-b')`);
+  assert.match(hintIn(app),/Einheit 2/);
+});
+
+test('Hinweis: ändert weder Einheiten-Filter noch Lernstand',()=>{
+  const app=boot(),$=app.$;
+  $(`createProfile('Kind1');${learnUnits('2')}activeUnits=new Set(['3']);save()`);
+  const all=()=>JSON.stringify(Array.from({length:app.localStorage.length},(_,i)=>app.localStorage.key(i)).sort().map(k=>[k,app.localStorage.getItem(k)]));
+  const before=all();
+  $('renderAll()');
+  assert.match(hintIn(app),/Einheit 2/);
+  assert.equal(all(),before);
+  assert.deepEqual([...$('[...activeUnits]')],['3']);
+});
+
+test('Hinweis: im Training nur für den gewählten Bereich, mit „Unidad“',()=>{
+  const app=boot(),$=app.$;
+  $(`createProfile('Kind1');switchSet('es-training');
+     getActiveSet().vocab.filter(v=>v.u==='4'&&v.t==='gap').forEach(v=>doneSet.add(v.id));
+     activeUnits=new Set(['3']);save();renderAll()`);
+  assert.equal(hintIn(app),'1 Runde wiederholen Auch in Unidad 4 ist etwas fällig');
+  $(`setArea('verb')`);
+  assert.equal(hintIn(app),'','in Unidad 4 wäre bei den Verben nichts fällig');
+  $(`setArea('gap')`);
+  assert.match(hintIn(app),/Unidad 4/);
+});
+
+test('Wiederholungsrunde: nur Fälliges aus allen Einheiten, der Filter bleibt',()=>{
+  const app=boot(),$=app.$;
+  $(`createProfile('Kind1');${learnUnits('1','2')}activeUnits=new Set(['3']);save();renderAll()`);
+  const units=app.localStorage.getItem('Kind1:es-de:u');
+  $('startReview()');
+  assert.equal($('phase'),'question');
+  assert.equal($('pool.length'),20);
+  assert.ok($(`pool.every(v=>doneSet.has(v.id)&&['1','2'].includes(v.u))`),'nichts Neues, nichts aus Einheit 3');
+  const id=$('cur.id');
+  correct(app);
+  assert.ok($(`sched[${id}]`),'die Wiederholung zählt für den Lernplan');
+  assert.equal(app.localStorage.getItem('Kind1:es-de:u'),units);
+  assert.deepEqual([...$('[...activeUnits]')],['3']);
+});
+
+test('Wiederholungsrunde: „Nächste Runde“ wiederholt weiter, danach gilt wieder der Filter',()=>{
+  const app=boot(),$=app.$;
+  $(`createProfile('Kind1');${learnUnits('1','2')}activeUnits=new Set(['3']);save();startReview()`);
+  while($('phase')!=='complete'){correct(app);next(app);}
+  assert.match(app._els.quizCard.innerHTML,/Es ist noch etwas zu wiederholen\./);
+  assert.doesNotMatch(app._els.quizCard.innerHTML,/Noch \d+/,'keine Rückstandszahl');
+  assert.match(app._els.actionBar.innerHTML,/Nächste Runde/);
+  $('startQuiz()');
+  assert.ok($(`pool.every(v=>doneSet.has(v.id))`),'die nächste Runde ist wieder eine Wiederholung');
+  $('quitQuiz();startQuiz()');
+  assert.ok($(`pool.every(v=>v.u==='3')`),'nach „Fertig“ gilt wieder die Auswahl');
+});
+
+test('Wiederholungsrunde: ist alles wiederholt, geht es nicht mit Neuem weiter',()=>{
+  const app=boot(),$=app.$;
+  $(`createProfile('Kind1');getActiveSet().vocab.filter(v=>v.u==='2').slice(0,3).forEach(v=>doneSet.add(v.id));activeUnits=new Set(['3']);save();startReview()`);
+  while($('phase')!=='complete'){correct(app);next(app);}
+  assert.match(app._els.quizCard.innerHTML,/Für heute fertig\./);
+  assert.doesNotMatch(app._els.actionBar.innerHTML,/Nächste Runde/);
+  $('quitQuiz()');
+  assert.equal(hintIn(app),'');
+});
+
+test('„fertig“ nennt die Einheit, wenn anderswo noch etwas fällig ist',()=>{
+  const app=boot(),$=app.$,today=(...us)=>`getActiveSet().vocab.filter(v=>${JSON.stringify(us)}.includes(v.u)).forEach(v=>{doneSet.add(v.id);sched[v.id]=Plan.learned(Plan.nowMin());});`;
+  $(`createProfile('Kind1');${today('3','4')}activeUnits=new Set(['3']);save();renderAll()`);
+  assert.match(app._els.todayCard.innerHTML,/<strong>Für heute fertig\.<\/strong>/);
+  $(`${learnUnits('2')}renderAll()`);
+  assert.match(app._els.todayCard.innerHTML,/<strong>Einheit 3 ist für heute fertig\.<\/strong>/);
+  $(`toggleUnit('4')`);
+  assert.match(app._els.todayCard.innerHTML,/<strong>Die gewählten Einheiten sind für heute fertig\.<\/strong>/);
+});
+
+test('Kacheln nennen keine Rückstandszahl',()=>{
+  const app=boot(),$=app.$;
+  $(`createProfile('Kind1');${learnUnits('1','2')}save();renderAll()`);
+  assert.match(app._els.tiles.innerHTML,/Wiederholung offen/);
+  assert.doesNotMatch(app._els.tiles.innerHTML,/\d+ zum Wiederholen/);
+});
+
 // ── Spielstände: zwei Geräte, ein Profil ──────────────────
 // Der Austausch läuft über dieselben Funktionen wie der GitHub-Sync,
 // nur ohne Netz dazwischen.

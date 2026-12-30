@@ -93,10 +93,12 @@ function getAllUnits(){const k=u=>{const n=+u;return isNaN(n)?1e9:n;};return[...
 // Das Buch wiederholt manche Wörter in einer späteren Einheit (Feld also).
 // Sie stehen nur einmal im Set, gehören aber zu beiden.
 function unitsOf(v){return[v.u,...(v.also||[])];}
-function activeWords(){
+// Alle Einheiten; im Training nur der gewählte Bereich.
+function areaWords(){
   const all=!isTraining()||area==='all';
-  return getActiveSet().vocab.filter(v=>(all||v.t===area)&&unitsOf(v).some(u=>activeUnits.has(u)));
+  return getActiveSet().vocab.filter(v=>all||v.t===area);
 }
+function activeWords(){return areaWords().filter(v=>unitsOf(v).some(u=>activeUnits.has(u)));}
 function unitLabel(u){return`${getActiveSet().unitName||'Einheit'} ${u}`;}
 
 // ═══════════════════════════════════════════════════════════
@@ -113,6 +115,7 @@ let result=null;        // was die Auflösung zeigt
 let typed='',tries=0;   // zweiter Versuch: erste Eingabe bleibt im Feld stehen
 let askNote='';         // Hinweis unter der laufenden Frage („stimmt auch …“)
 let lap=null;           // Bilanz der laufenden Runde
+let reviewing=false;    // Wiederholungsrunde über alle Einheiten, siehe startReview()
 let activeUnits=new Set();
 let area='all';         // Bereich im Training, siehe js/train.js
 let streakHistory=[];
@@ -304,7 +307,7 @@ function saveSessionTime(){
 function endSession(){
   saveStreakEntry();saveSessionTime();
   sesCorrect=0;streak=0;sesMaxStreak=0;
-  phase='start';pool=[];cur=null;result=null;askNote='';typed='';tries=0;lap=null;
+  phase='start';pool=[];cur=null;result=null;askNote='';typed='';tries=0;lap=null;reviewing=false;
 }
 
 function updateTodayChip(){

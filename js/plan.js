@@ -73,6 +73,24 @@ function summary(o){
   return out;
 }
 
+/**
+ * Einheit, in der außerhalb der Auswahl am meisten fällig ist, sonst null.
+ * Ein Wort zählt für jede seiner Einheiten (Feld also), aber nur, wenn keine
+ * davon gewählt ist: Sonst kommt es ohnehin in der Runde vor. Bei Gleichstand
+ * gilt die Reihenfolge in o.units.
+ */
+function hiddenDueUnit(o){
+  const n=new Map(o.units.map(u=>[u,0]));
+  for(const v of o.vocab){
+    const us=o.unitsOf(v);
+    if(us.some(u=>o.active.has(u))||!o.done.has(v.id)||!isDue(o.sched[v.id],o.now))continue;
+    for(const u of us)if(n.has(u))n.set(u,n.get(u)+1);
+  }
+  let best=null;
+  for(const[u,c] of n)if(c>(best===null?0:n.get(best)))best=u;
+  return best;
+}
+
 // Wort nach hinten legen, aber nicht direkt als nächstes.
 function requeue(queue,item,gap){
   const q=queue.slice();
@@ -80,7 +98,7 @@ function requeue(queue,item,gap){
   return q;
 }
 
-const API={GAPS,ROUND_SIZE,FRESH_PER_ROUND,nowMin,learned,isDue,after,round,summary,requeue};
+const API={GAPS,ROUND_SIZE,FRESH_PER_ROUND,nowMin,learned,isDue,after,round,summary,hiddenDueUnit,requeue};
 if(typeof module!=='undefined'&&module.exports)module.exports=API;
 root.Plan=API;
 })(typeof globalThis!=='undefined'?globalThis:this);
