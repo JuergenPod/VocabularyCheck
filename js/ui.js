@@ -80,24 +80,30 @@ function dirButtons(set,active,fn){
     `<button type="button" class="seg-btn" aria-pressed="${d===active}" onclick="${fn}('${d}')">${esc(dirLabel(set,d))}</button>`).join('')}</div>`;
 }
 
+// „Für heute fertig“ stimmt nicht, solange anderswo etwas fällig ist. Dann gilt
+// der Satz nur für die gewählten Einheiten.
+function readyText(){
+  if(dueElsewhere()===null)return'Für heute fertig.';
+  const on=getAllUnits().filter(u=>activeUnits.has(u));
+  return on.length===1?`${esc(unitLabel(on[0]))} ist für heute fertig.`:'Die gewählten Einheiten sind für heute fertig.';
+}
+
 function renderToday(){
   const el=document.getElementById('todayCard');
   if(!el)return;
   const set=getActiveSet(),s=lapSize(),units=getAllUnits(),all=units.every(u=>activeUnits.has(u));
-  const other=dueElsewhere(),on=units.filter(u=>activeUnits.has(u));
-  // „Für heute fertig“ stimmt nicht, solange anderswo etwas fällig ist.
-  const ready=other===null?'Für heute fertig.':on.length===1?`${esc(unitLabel(on[0]))} ist für heute fertig.`:'Die gewählten Einheiten sind für heute fertig.';
+  const on=units.filter(u=>activeUnits.has(u));
   const plan=s.due&&s.fresh?`<strong>${words(s.due)} zum Wiederholen</strong>, ${s.fresh} neue`
     :s.due?`<strong>${words(s.due)} zum Wiederholen</strong>`
     :s.fresh?`<strong>${newWords(s.fresh)}</strong>`
-    :s.total?`<strong>${ready}</strong> ${words(s.nextCount)} zum Wiederholen ${inDays(s.nextIn)}.`:'';
+    :s.total?`<strong>${readyText()}</strong> ${words(s.nextCount)} zum Wiederholen ${inDays(s.nextIn)}.`:'';
   const name=set.unitName||'Einheit';
   const chosen=all?'alle':on.join(', ');
   el.innerHTML=`<div class="today-head">${emblem(set.langA,set.name)}
 <div><h1>${esc(set.name)}</h1><p class="muted">${s.learned} von ${s.total} ${isTraining(set)?'Aufgaben':'Wörtern'} gelernt</p></div></div>
 <div class="prog-bg"><div class="prog-fill" style="width:${s.total?s.learned/s.total*100:0}%"></div></div>
 <p class="plan">${plan}</p>
-${/* Ohne Anzahl: „271 fällig“ schreckt ab, eine Runde ist zu schaffen. */other===null?'':`<button type="button" class="elsewhere" onclick="startReview()">${icon('refresh-cw')}<span>1 Runde wiederholen <small>Auch in ${esc(unitLabel(other))} ist etwas fällig</small></span></button>`}
+${/* Ohne Anzahl: „271 fällig“ schreckt ab, eine Runde ist zu schaffen. Ohne Einheit: Die Runde mischt alle. */dueElsewhere()===null?'':`<button type="button" class="elsewhere" onclick="startReview()">${icon('refresh-cw')}<span>1 Runde wiederholen <small>Fälliges aus allen Einheiten</small></span></button>`}
 ${isTraining(set)?areaButtons():dirButtons(set,mode,'setMode')}
 <button type="button" class="fold" aria-expanded="${unitPanelOpen}" onclick="toggleUnitPanel()"><span>${esc(name)}: ${esc(chosen)}</span>${icon('chevron-down')}</button>
 ${unitPanelOpen?`<div class="unit-chips" role="group" aria-label="${esc(name)} auswählen">
@@ -222,7 +228,7 @@ function renderComplete(){
   const done=[l.learned?`${newWords(l.learned)} gelernt`:'',l.reviewed?`${l.reviewed} wiederholt`:''].filter(Boolean).join(', ');
   const s=lapSize(),sec=Math.round((sesTimerSnapshot()-l.since)/1000);
   const more=reviewing&&s.due?'Es ist noch etwas zu wiederholen.':s.due||s.fresh?`Noch ${[s.due?`${s.due} zum Wiederholen`:'',s.fresh?`${s.fresh} neue`:''].filter(Boolean).join(' und ')}.`
-    :s.nextIn?`Für heute fertig. ${words(s.nextCount)} zum Wiederholen ${inDays(s.nextIn)}.`:'';
+    :s.nextIn?`${reviewing?'Mehr ist heute nicht fällig.':readyText()} ${words(s.nextCount)} zum Wiederholen ${inDays(s.nextIn)}.`:'';
   return`<h2 class="end-title">${l.hard.length||!l.right?'Runde geschafft':'Runde ohne Fehler!'}</h2>
 ${l.units.length?`<p class="end-unit">${icon('check')}${esc(l.units.map(unitLabel).join(', '))} komplett gelernt</p>`:''}
 <p>${done||'Bis zum nächsten Mal!'}${done?'.':''} ${more}</p>

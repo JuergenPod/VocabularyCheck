@@ -340,12 +340,14 @@ test('Fortschritt zählt nur die gewählten Einheiten',()=>{
 // ── Fälliges in nicht gewählten Einheiten ─────────────────
 // Ohne Eintrag im Lernplan ist Gelerntes sofort fällig.
 const learnUnits=(...us)=>`getActiveSet().vocab.filter(v=>${JSON.stringify(us)}.includes(v.u)).forEach(v=>doneSet.add(v.id));`;
+// Nennt keine einzelne Einheit: Die Runde beginnt mit dem Überfälligsten von überall.
+const HINT='1 Runde wiederholen Fälliges aus allen Einheiten';
 const hintIn=app=>(/<button[^>]*class="elsewhere".*?<\/button>/s.exec(app._els.todayCard.innerHTML)||[''])[0].replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
 
 test('Hinweis: Fälliges in einer nicht gewählten Einheit steht auf der Heute-Karte',()=>{
   const app=boot(),$=app.$;
   $(`createProfile('Kind1');${learnUnits('2')}activeUnits=new Set(['3']);save();renderAll()`);
-  assert.equal(hintIn(app),'1 Runde wiederholen Auch in Einheit 2 ist etwas fällig');
+  assert.equal(hintIn(app),HINT);
   $(`toggleUnit('2')`);
   assert.equal(hintIn(app),'','die Einheit ist jetzt gewählt');
   $('selectAllUnits()');
@@ -357,7 +359,7 @@ test('Hinweis: zählt nur in der aktuellen Richtung',()=>{
   $(`createProfile('Kind1');${learnUnits('2')}activeUnits=new Set(['3']);save();setMode('b-a')`);
   assert.equal(hintIn(app),'');
   $(`setMode('a-b')`);
-  assert.match(hintIn(app),/Einheit 2/);
+  assert.equal(hintIn(app),HINT);
 });
 
 test('Hinweis: ändert weder Einheiten-Filter noch Lernstand',()=>{
@@ -366,21 +368,21 @@ test('Hinweis: ändert weder Einheiten-Filter noch Lernstand',()=>{
   const all=()=>JSON.stringify(Array.from({length:app.localStorage.length},(_,i)=>app.localStorage.key(i)).sort().map(k=>[k,app.localStorage.getItem(k)]));
   const before=all();
   $('renderAll()');
-  assert.match(hintIn(app),/Einheit 2/);
+  assert.equal(hintIn(app),HINT);
   assert.equal(all(),before);
   assert.deepEqual([...$('[...activeUnits]')],['3']);
 });
 
-test('Hinweis: im Training nur für den gewählten Bereich, mit „Unidad“',()=>{
+test('Hinweis: im Training nur für den gewählten Bereich',()=>{
   const app=boot(),$=app.$;
   $(`createProfile('Kind1');switchSet('es-training');
      getActiveSet().vocab.filter(v=>v.u==='4'&&v.t==='gap').forEach(v=>doneSet.add(v.id));
      activeUnits=new Set(['3']);save();renderAll()`);
-  assert.equal(hintIn(app),'1 Runde wiederholen Auch in Unidad 4 ist etwas fällig');
+  assert.equal(hintIn(app),HINT);
   $(`setArea('verb')`);
   assert.equal(hintIn(app),'','in Unidad 4 wäre bei den Verben nichts fällig');
   $(`setArea('gap')`);
-  assert.match(hintIn(app),/Unidad 4/);
+  assert.equal(hintIn(app),HINT);
 });
 
 test('Wiederholungsrunde: nur Fälliges aus allen Einheiten, der Filter bleibt',()=>{
@@ -415,10 +417,54 @@ test('Wiederholungsrunde: ist alles wiederholt, geht es nicht mit Neuem weiter',
   const app=boot(),$=app.$;
   $(`createProfile('Kind1');getActiveSet().vocab.filter(v=>v.u==='2').slice(0,3).forEach(v=>doneSet.add(v.id));activeUnits=new Set(['3']);save();startReview()`);
   while($('phase')!=='complete'){correct(app);next(app);}
-  assert.match(app._els.quizCard.innerHTML,/Für heute fertig\./);
+  assert.match(app._els.quizCard.innerHTML,/Mehr ist heute nicht fällig\. 3 Wörter zum Wiederholen in 3 Tagen\./);
+  assert.doesNotMatch(app._els.quizCard.innerHTML,/fertig/,'in Einheit 3 wartet noch Neues');
   assert.doesNotMatch(app._els.actionBar.innerHTML,/Nächste Runde/);
   $('quitQuiz()');
   assert.equal(hintIn(app),'');
+});
+
+test('Wiederholungsrunde: höchstens 20, das am längsten Überfällige kommt dran',()=>{
+  const app=boot(),$=app.$;
+  $(`createProfile('Kind1');${learnUnits('1','2')}
+     [...doneSet].forEach((id,i)=>{sched[id]=[1,Plan.nowMin()-1440*(i+2)];});activeUnits=new Set(['3']);save();startReview()`);
+  assert.ok($('doneSet.size')>20);
+  assert.deepEqual([...$('pool.map(v=>v.id)')].sort((a,b)=>a-b),[...$('[...doneSet].slice(-20)')].sort((a,b)=>a-b));
+});
+
+test('Wiederholungsrunde: Einheiten, Richtung und Bereich bleiben nach Ende und Abbruch, auch gespeichert',()=>{
+  const app=boot(),$=app.$;
+  $(`createProfile('Kind1');switchSet('es-training');setArea('gap');
+     getActiveSet().vocab.filter(v=>v.u==='4').slice(0,60).forEach(v=>doneSet.add(v.id));
+     activeUnits=new Set(['3']);save();renderAll()`);
+  const now=()=>({units:[...$('[...activeUnits]')],mode:$('mode'),area:$('area'),
+    stored:['u','m','k'].map(k=>app.localStorage.getItem(`Kind1:es-training:${k}`))});
+  const before=now();
+  assert.ok(before.stored.every(v=>v!==null),'ohne gespeicherte Werte prüft der Test nichts');
+  assert.deepEqual([before.units,before.area],[['3'],'gap']);
+  $('startReview()');
+  assert.ok($(`pool.every(v=>v.t==='gap'&&v.u==='4')`),'nur der gewählte Bereich');
+  correct(app);
+  assert.deepEqual(now(),before,'während der Runde');
+  $('quitQuiz()');
+  assert.deepEqual(now(),before,'nach dem Abbruch');
+  $('startReview()');
+  while($('phase')!=='complete'){correct(app);next(app);}
+  $('quitQuiz()');
+  assert.deepEqual(now(),before,'nach dem Ende');
+});
+
+test('Rundenende: „fertig“ gilt nur für die gewählte Einheit, solange anderswo etwas fällig ist',()=>{
+  const app=boot(),$=app.$;
+  const end=more=>{
+    $(`createProfile('Kind${more?1:2}');${more?learnUnits('2'):''}
+       getActiveSet().vocab.filter(v=>v.u==='3').forEach((v,i)=>{doneSet.add(v.id);if(i>2)sched[v.id]=Plan.learned(Plan.nowMin());});
+       activeUnits=new Set(['3']);save();renderAll();startQuiz()`);
+    while($('phase')!=='complete'){correct(app);next(app);}
+    return app._els.quizCard.innerHTML;
+  };
+  assert.match(end(true),/Einheit 3 ist für heute fertig\./);
+  assert.match(end(false),/Für heute fertig\./);
 });
 
 test('„fertig“ nennt die Einheit, wenn anderswo noch etwas fällig ist',()=>{

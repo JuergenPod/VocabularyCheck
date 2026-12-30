@@ -13,7 +13,7 @@
 // diese Datei byteweise — aendert sie sich nicht, gibt es kein Update.
 // Neue Dateien unter vocab/ oder learn/ gehoeren zusaetzlich in ASSETS.
 // ═══════════════════════════════════════════════════════════
-const SW_VERSION = '2026-12-30.1';
+const SW_VERSION = '2026-12-31.1';
 const CACHE = 'vokabel-quiz-' + SW_VERSION;
 
 const ASSETS = [
